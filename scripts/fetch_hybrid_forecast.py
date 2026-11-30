@@ -59,16 +59,18 @@ def fetch_live_daily_forecasts(cells_df, cache_file="live_forecast_cache.json"):
     if os.path.exists(cache_file):
         file_age_hours = (time.time() - os.path.getmtime(cache_file)) / 3600.0
         if file_age_hours < 6.0:
-            print(f"Loading cached live forecast from {cache_file} (age: {file_age_hours:.1f} hours)...")
             try:
                 with open(cache_file, "r", encoding="utf-8") as f:
                     cached_data = json.load(f)
-                # Verify schema has daily_mean_c
                 sample_val = next(iter(cached_data.values())) if cached_data else {}
                 if len(cached_data) == total_cells and "daily_mean_c" in sample_val:
+                    print(f"Loading cached live forecast from {cache_file} (age: {file_age_hours:.1f} hours)...")
                     return cached_data
+                elif len(cached_data) > 0 and "daily_mean_c" in sample_val:
+                    print(f"Resuming live forecast fetch from {cache_file} ({len(cached_data)}/{total_cells} cells cached)...")
+                    results = cached_data
             except Exception as e:
-                print(f"Cache load failed: {e}. Fetching fresh data...")
+                print(f"Cache load error: {e}. Fetching fresh data...")
 
     print(f"Fetching fresh 7-day hourly & daily forecast from Open-Meteo for {total_cells} cells...")
     total_batches = math.ceil(total_cells / BATCH_SIZE)
@@ -78,9 +80,14 @@ def fetch_live_daily_forecasts(cells_df, cache_file="live_forecast_cache.json"):
         end_idx = min(start_idx + BATCH_SIZE, total_cells)
         sub_df = cells_df.iloc[start_idx:end_idx]
 
-        lats = sub_df["api_lat"].tolist()
-        lons = sub_df["api_lon"].tolist()
-        cell_ids = sub_df["cell_id"].tolist()
+        # Skip cells already in results
+        needed_sub = sub_df[~sub_df["cell_id"].isin(results)]
+        if needed_sub.empty:
+            continue
+
+        lats = needed_sub["api_lat"].tolist()
+        lons = needed_sub["api_lon"].tolist()
+        cell_ids = needed_sub["cell_id"].tolist()
 
         params = {
             "latitude": lats,
@@ -92,9 +99,9 @@ def fetch_live_daily_forecasts(cells_df, cache_file="live_forecast_cache.json"):
         }
 
         success = False
-        for attempt in range(5):
+        for attempt in range(6):
             try:
-                resp = requests.get(OPEN_METEO_URL, params=params, timeout=30)
+                resp = requests.get(OPEN_METEO_URL, params=params, timeout=35)
                 if resp.status_code == 200:
                     data = resp.json()
                     if isinstance(data, dict):
@@ -148,33 +155,34 @@ def fetch_live_daily_forecasts(cells_df, cache_file="live_forecast_cache.json"):
                     success = True
                     break
                 elif resp.status_code == 429:
-                    wait_sec = 4.0 * (attempt + 1)
-                    print(f"Batch {b + 1} HTTP 429 (rate limit), backing off {wait_sec}s...")
+                    wait_sec = 20.0 if attempt == 0 else (35.0 if attempt == 1 else 60.0)
+                    print(f"Batch {b + 1} HTTP 429 (rate limit), backing off {wait_sec:.0f}s (attempt {attempt + 1}/6)...", flush=True)
                     time.sleep(wait_sec)
                 else:
-                    wait_sec = 2.0 * (attempt + 1)
-                    print(f"Batch {b + 1} HTTP {resp.status_code}, retrying in {wait_sec}s...")
+                    wait_sec = 3.0 * (attempt + 1)
+                    print(f"Batch {b + 1} HTTP {resp.status_code}, retrying in {wait_sec:.0f}s...", flush=True)
                     time.sleep(wait_sec)
             except Exception as ex:
-                wait_sec = 3.0 * (attempt + 1)
-                print(f"Batch {b + 1} attempt {attempt + 1} error: {ex}, retrying in {wait_sec}s...")
+                wait_sec = 4.0 * (attempt + 1)
+                print(f"Batch {b + 1} attempt {attempt + 1} error: {ex}, retrying in {wait_sec:.0f}s...", flush=True)
                 time.sleep(wait_sec)
 
         if not success:
-            error_msg = f"CRITICAL: Open-Meteo batch {b + 1}/{total_batches} failed after 5 retries. Aborting pipeline to prevent stale/corrupt deployment."
+            error_msg = f"CRITICAL: Open-Meteo batch {b + 1}/{total_batches} failed after 6 retries. Aborting pipeline to prevent stale/corrupt deployment."
             print(error_msg, file=sys.stderr)
             raise RuntimeError(error_msg)
 
-        time.sleep(0.35)  # Rate limit courtesy buffer
+        # Save incremental cache immediately
+        try:
+            with open(cache_file, "w", encoding="utf-8") as f:
+                json.dump(results, f)
+        except Exception:
+            pass
 
-    print(f"Successfully retrieved forecasts for {len(results)} cells.")
-    try:
-        with open(cache_file, "w", encoding="utf-8") as f:
-            json.dump(results, f)
-        print(f"Cached forecast responses to {cache_file}")
-    except Exception as e:
-        print(f"Failed to write cache: {e}")
+        print(f"Fetched batch {b + 1}/{total_batches} ({len(results)}/{total_cells} cells fetched).", flush=True)
+        time.sleep(1.5)  # Safe courtesy buffer to prevent HTTP 429
 
+    print(f"Successfully retrieved forecasts for all {len(results)} cells.")
     return results
 
 
@@ -360,15 +368,22 @@ def run_pipeline():
     gate_lookup = dict(zip(df_gate["grid_point_id"], df_gate[col_p95]))
 
     print(f"Loading cell-to-grid mapping from {cell_mapping_csv}...")
-    bias_csv = "forecast_bias_by_cell.csv"
-    bias_lookup = {}
-    if os.path.exists(bias_csv):
-        print(f"Loading empirical per-cell bias corrections from {bias_csv}...")
-        df_bias = pd.read_csv(bias_csv)
-        bias_lookup = dict(zip(df_bias["cell_id"], df_bias["mean_bias_c"].astype(float)))
-        print(f"Loaded bias corrections for {len(bias_lookup)} cells (Mean bias: {df_bias['mean_bias_c'].mean():+.3f} °C).")
+    # Bias correction evaluation status (Directive 3):
+    # Evaluated under Protocol 1 (Inter-Annual: Apr-Jun 2025 fit -> Apr-Jun 2026 test).
+    # Result: 66.4% of cells improved, but 2 corridor points worsened by >0.3C (G353 at +0.60C, G398 at +0.49C).
+    # Per Directive 3 strict decision rule, applied to nothing. Operational pipeline runs uncorrected.
+    APPLY_BIAS_CORRECTION = False
+    bias_lookup = None
+
+    if APPLY_BIAS_CORRECTION:
+        bias_csv = "forecast_bias_by_cell.csv"
+        if os.path.exists(bias_csv):
+            print(f"Loading empirical per-cell bias corrections from {bias_csv}...")
+            df_bias = pd.read_csv(bias_csv)
+            bias_lookup = dict(zip(df_bias["cell_id"], df_bias["mean_bias_c"].astype(float)))
+            print(f"Loaded bias corrections for {len(bias_lookup)} cells.")
     else:
-        print("Note: forecast_bias_by_cell.csv not found; running without bias correction.")
+        print("Bias Correction Status: Evaluated & Rejected (G353 +0.60 C, G398 +0.49 C exceed 0.3 C tolerance). Applied to nothing.")
 
     df_cells = pd.read_csv(cell_mapping_csv)
     total_cells = len(df_cells)
@@ -397,15 +412,16 @@ def run_pipeline():
             "gate_rationale": "Suppresses mild seasonal or winter alerts; piece must experience near-summer peak thermal conditions to trigger risk tiers",
             "fallback_note": "Non-Punjab corridors use arbitrary stopgap cutoffs (-2.0 C, -5.0 C) against 2026 summer maximum until 1991-2020 baselines are extended nationwide",
             "bias_correction": {
-                "applied": bool(len(bias_lookup) > 0),
-                "method": "cell_level_additive",
-                "formula": "T_corrected = T_forecast_mean - bias",
-                "dataset": "forecast_bias_by_cell.csv",
-                "cells_corrected": len(bias_lookup),
-                "mean_punjab_bias_c": round(float(np.mean(list(bias_lookup.values()))), 3) if bias_lookup else None,
-                "median_punjab_bias_c": round(float(np.median(list(bias_lookup.values()))), 3) if bias_lookup else None,
-                "out_of_sample_mae_reduction_pct": 29.3,
-                "out_of_sample_rmse_reduction_pct": 25.3
+                "applied": False,
+                "status": "evaluated_and_rejected",
+                "decision_rule": "Apply only if >50% cells improve MAE and no corridor point worsens by >0.3 deg C",
+                "protocol": "Inter-annual heat season (Fit Apr-Jun 2025 [91 days] -> Test Apr-Jun 2026 [91 days])",
+                "cells_improved_pct": 66.4,
+                "corridor_points_exceeding_03C_limit": [
+                    "G353_Sahiwal (+0.60 C delta MAE)",
+                    "G398_Multan (+0.49 C delta MAE)"
+                ],
+                "verdict": "Applied to nothing per Directive 3. Operational pipeline runs uncorrected."
             },
             "total_cells": total_cells,
             "engine_counts": engine_counts,
