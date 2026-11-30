@@ -29,6 +29,7 @@ import os
 import time
 import json
 import math
+import random
 import psutil
 import datetime
 import requests
@@ -37,7 +38,26 @@ import numpy as np
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 BATCH_SIZE = 50
+MAX_RETRIES = 8
+INTER_BATCH_DELAY_SEC = 2.0
+BACKOFF_BASE_SEC = 5.0
+BACKOFF_MAX_SEC = 60.0
+REQUEST_TIMEOUT_SEC = 45
 GATE_C = 3.0  # Documented parameter: forecast daily mean must come within GATE_C of May-June P95 daily mean
+
+
+def _compute_backoff_seconds(attempt, retry_after_header=None):
+    """Computes exponential jittered backoff (capped at BACKOFF_MAX_SEC), honoring numeric Retry-After."""
+    if retry_after_header is not None:
+        try:
+            retry_after = float(str(retry_after_header).strip())
+            if retry_after > 0:
+                return min(retry_after, 120.0)
+        except ValueError:
+            pass
+    base = min(BACKOFF_BASE_SEC * (2 ** attempt), BACKOFF_MAX_SEC)
+    jitter = random.uniform(0.0, min(2.0, base * 0.25))
+    return min(base + jitter, BACKOFF_MAX_SEC)
 
 
 def get_memory_usage_mb():
@@ -92,9 +112,9 @@ def fetch_live_daily_forecasts(cells_df, cache_file="live_forecast_cache.json"):
         }
 
         success = False
-        for attempt in range(5):
+        for attempt in range(MAX_RETRIES):
             try:
-                resp = requests.get(OPEN_METEO_URL, params=params, timeout=30)
+                resp = requests.get(OPEN_METEO_URL, params=params, timeout=REQUEST_TIMEOUT_SEC)
                 if resp.status_code == 200:
                     data = resp.json()
                     if isinstance(data, dict):
@@ -148,24 +168,49 @@ def fetch_live_daily_forecasts(cells_df, cache_file="live_forecast_cache.json"):
                     success = True
                     break
                 elif resp.status_code == 429:
-                    wait_sec = 4.0 * (attempt + 1)
-                    print(f"Batch {b + 1} HTTP 429 (rate limit), backing off {wait_sec}s...")
-                    time.sleep(wait_sec)
+                    wait_sec = _compute_backoff_seconds(attempt, resp.headers.get("Retry-After"))
+                    print(
+                        f"Batch {b + 1}/{total_batches} HTTP 429 (rate limit), "
+                        f"attempt {attempt + 1}/{MAX_RETRIES}, backing off {wait_sec:.1f}s...",
+                        flush=True,
+                    )
+                    if attempt < MAX_RETRIES - 1:
+                        time.sleep(wait_sec)
                 else:
-                    wait_sec = 2.0 * (attempt + 1)
-                    print(f"Batch {b + 1} HTTP {resp.status_code}, retrying in {wait_sec}s...")
+                    wait_sec = min(3.0 * (2 ** attempt), 30.0) + random.uniform(0.0, 1.0)
+                    print(
+                        f"Batch {b + 1}/{total_batches} HTTP {resp.status_code}, "
+                        f"attempt {attempt + 1}/{MAX_RETRIES}, retrying in {wait_sec:.1f}s...",
+                        flush=True,
+                    )
+                    if attempt < MAX_RETRIES - 1:
+                        time.sleep(wait_sec)
+            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as ex:
+                wait_sec = _compute_backoff_seconds(attempt)
+                print(
+                    f"Batch {b + 1}/{total_batches} timeout/connection error "
+                    f"(attempt {attempt + 1}/{MAX_RETRIES}): {ex}, backing off {wait_sec:.1f}s...",
+                    flush=True,
+                )
+                if attempt < MAX_RETRIES - 1:
                     time.sleep(wait_sec)
             except Exception as ex:
-                wait_sec = 3.0 * (attempt + 1)
-                print(f"Batch {b + 1} attempt {attempt + 1} error: {ex}, retrying in {wait_sec}s...")
-                time.sleep(wait_sec)
+                wait_sec = min(3.0 * (2 ** attempt), 30.0) + random.uniform(0.0, 1.0)
+                print(
+                    f"Batch {b + 1}/{total_batches} attempt {attempt + 1}/{MAX_RETRIES} "
+                    f"error: {ex}, retrying in {wait_sec:.1f}s...",
+                    flush=True,
+                )
+                if attempt < MAX_RETRIES - 1:
+                    time.sleep(wait_sec)
 
         if not success:
-            error_msg = f"CRITICAL: Open-Meteo batch {b + 1}/{total_batches} failed after 5 retries. Aborting pipeline to prevent stale/corrupt deployment."
+            error_msg = f"CRITICAL: Open-Meteo batch {b + 1}/{total_batches} failed after {MAX_RETRIES} retries. Aborting pipeline to prevent stale/corrupt deployment."
             print(error_msg, file=sys.stderr)
             raise RuntimeError(error_msg)
 
-        time.sleep(0.35)  # Rate limit courtesy buffer
+        if b < total_batches - 1:
+            time.sleep(INTER_BATCH_DELAY_SEC)  # Polite rate-limit delay between batches
 
     print(f"Successfully retrieved forecasts for {len(results)} cells.")
     try:
