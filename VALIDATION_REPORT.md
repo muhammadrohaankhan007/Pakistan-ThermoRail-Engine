@@ -112,28 +112,60 @@ $$\Delta = T_{\text{forecast model, mean}} - T_{\text{ERA5, mean}}$$
 | **August** | 30 | **-0.91** | -1.06 | **-0.37** |
 | **September** | 30 | **-0.53** | -0.75 | **-0.20** |
 
-### Operational Assessment of Model Bias
+### Operational Assessment of Model Bias & Rejected Correction
 1. **Unsafe Direction:** The forecast model runs cooler than ERA5 across all summer months. Because Z-scores are calculated as $Z = \frac{T_{\text{model}} - \mu}{\sigma}$, a negative temperature bias produces lower Z-scores.
-2. **Main Line Risk:** Along the high-speed/heavy-haul ML-1 rail corridor (Rawalpindi $\to$ Gujranwala $\to$ Lahore $\to$ Faisalabad), the model runs **$-1.35^\circ\text{C}$ to $-1.62^\circ\text{C}$ cooler** ($-0.53\sigma$ to $-0.66\sigma$). A true $Z = 1.2$ ("Elevated Anomaly") will register only as $Z \approx 0.6$ ("Mild Anomaly").
-3. **Recommendation:** An advisory note has been added to the README and web UI legend warning operators that anomalies may be understated along central Punjab corridors.
+2. **Mainline Risk:** Along the ML-1 heavy-haul rail corridor (Rawalpindi $\to$ Gujranwala $\to$ Lahore $\to$ Faisalabad), the model runs **$-1.35^\circ\text{C}$ to $-1.62^\circ\text{C}$ cooler** ($-0.53\sigma$ to $-0.66\sigma$).
+3. **Bias Correction Evaluation & Rejection (`bias-correction` branch, unmerged):** An inter-annual heat-season per-cell bias correction (fit April–June 2025 $\to$ test April–June 2026 across 515 Punjab cells) improved MAE on 65.0% of cells, but degraded two southern corridor points beyond the strict $0.3^\circ\text{C}$ tolerance (`G353` Sahiwal $+0.60^\circ\text{C}$, `G398` Multan $+0.49^\circ\text{C}$) due to year-over-year meteorological shifts. Per strict no-cherry-picking rules, the correction was **rejected** (`APPLY_BIAS_CORRECTION = False` on `main`), and explicit disclosures are displayed in the README and web UI legend.
 
 ---
 
-## 5. Operational Live Run Verification
+## 5. Phase 1: All-Pakistan 1991–2020 ERA5 Climatology Expansion (787 / 787 Cells)
 
-Execution log and output from the production `scripts/fetch_hybrid_forecast.py` script:
+Extended the 1991–2020 WMO normal daily mean baselines and May–June P95 gates from 515 Punjab cells (`G001`–`G702`) to all **787 railway cells** nationwide by snapping the 272 non-Punjab cells (Sindh, Balochistan, KP, Islamabad) onto **118 new 0.25° ERA5 grid points** (`G703`–`G820`, fetched via `scripts/build_all_pakistan_baselines.py` from Open-Meteo `/v1/archive?models=era5` with zero nulls and strictly positive standard deviations).
 
-- **Generated Timestamp:** `2026-11-14T10:15:53Z`
-- **Total Processed Cells:** 787
-  - **Punjab Grid Z-Score Engine:** 515 cells
-  - **National Fallback Engine:** 272 cells
-- **Operational Status:** Exit Code `0` (Success)
-- **Live Tier Distribution:**
-  - **Strong Anomaly ($Z \ge 2.0$):** 0 cells (0.0%)
-  - **Elevated Anomaly ($Z \ge 1.2$):** 0 cells (0.0%)
-  - **Mild Anomaly ($Z \ge 0.5$):** 0 cells (0.0%)
-  - **Near Normal ($Z < 0.5$ / Gate suppressed):** 787 cells (100.0%)
-- **Performance:** Duration 21.87s | Peak Memory 205.2 MB
-- **Artifacts Updated:** `forecast.json` (250.8 KB) and `web/public/data/forecast.json` (250.8 KB)
-- **Rate-Limiting Verification:** 5-step exponential backoff successfully handled batch requests without job failure.
+- **Unified Baselines:** `pakistan_grid_point_baselines.parquet` (`300,120` rows = `820` grid points $\times$ `366` DOYs) and `pakistan_grid_point_gate_p95.csv` (`820` grid points).
+- **Fallback Cells Eliminated:** Reduced from `272` to **`0`**.
+- **Regional 1991–2020 Sanity Checks (Jan 15 Mean / Jun 14 Mean / May–Jun P95):**
+  - Sibi, Balochistan (`G729`): $14.54^\circ\text{C}$ / $38.40^\circ\text{C}$ / $40.60^\circ\text{C}$
+  - Jacobabad, Sindh (`G764`): $15.11^\circ\text{C}$ / $36.87^\circ\text{C}$ / $38.60^\circ\text{C}$
+  - Sukkur, Sindh (`G774`): $15.40^\circ\text{C}$ / $36.48^\circ\text{C}$ / $38.40^\circ\text{C}$
+  - Nawabshah, Sindh (`G793`): $15.60^\circ\text{C}$ / $35.35^\circ\text{C}$ / $37.70^\circ\text{C}$
+  - Multan, Punjab (`G400`): $13.07^\circ\text{C}$ / $35.48^\circ\text{C}$ / $38.20^\circ\text{C}$
+  - Lahore, Punjab (`G281`): $11.73^\circ\text{C}$ / $33.64^\circ\text{C}$ / $37.38^\circ\text{C}$
+  - Peshawar, KP (`G010`): $9.80^\circ\text{C}$ / $32.34^\circ\text{C}$ / $35.69^\circ\text{C}$
+  - Karachi, Coastal Sindh (`G817`): $19.49^\circ\text{C}$ / $30.83^\circ\text{C}$ / $31.90^\circ\text{C}$
+  - Quetta, Highland Balochistan (`G712`): $5.19^\circ\text{C}$ / $28.00^\circ\text{C}$ / $30.70^\circ\text{C}$
+
+---
+
+## 6. Phase A2: Historical Heat-Related Rail Incident Audit
+
+Documented in full in [A2_INCIDENT_AUDIT.md](A2_INCIDENT_AUDIT.md) and verified via `scripts/audit_a2_heat_incidents.py`:
+- **Confirmed Thermal Buckling / Sun-Kink Records (`sun_kink`, `rail_buckling`):** **0** (publicly verifiable, dated thermal buckling records for Pakistan Railways are absent in open media/bulletins).
+- **Dated Hot-Weather Restrictions / Heat Delays:** **0** (hot-weather patrolling protocols exist in Pakistan Railways manuals, but no public dated register is published).
+- **Excluded Non-Heat Derailments (`excluded_derailment`):** **4** major May–August ML-1 derailments (2021-06-07 Daharki/Ghotki, 2022-05-13 Kotri/Hyderabad, 2023-08-06 Sarhari/Nawabshah, 2025-08-17 Lodhran) transparently logged and excluded per official non-thermal inquiry findings.
+
+---
+
+## 7. Phase 2: Physical Rail Steel Temperature ($T_{\text{rail}}$) & CWR Thermal Stress Proxy
+
+Added an independent steady-state solar + wind energy-balance rail steel temperature proxy alongside the statistical Z-score engine in `scripts/fetch_hybrid_forecast.py` (unit-tested in `scripts/test_rail_temp_physics.py`, 7/7 tests passing):
+- **Formulation:** $T_{\text{rail}} = T_{\text{air,max}} + \text{clip}\!\left(\frac{f_{\text{geom}} \cdot \alpha \cdot I_{\text{peak}}}{h_c(v_{\text{eff}}) + h_r},\; 0,\; 22\right)$ with $\alpha = 0.80$, $f_{\text{geom}} = 0.42$, $h_r = 6.0\;\text{W/(m}^2\cdot\text{K)}$, $T_{\text{neutral}} = 40.0^\circ\text{C}$.
+- **CWR Stress Proxy Bands:** `normal_thermal` ($<50^\circ\text{C}$), `watch_cwr` ($\ge 50^\circ\text{C}$), `high_cwr_stress` ($\ge 58^\circ\text{C}$), `critical_cwr_stress` ($\ge 65^\circ\text{C}$).
+- **Disclaimer:** Modeled steel surface proxy assuming dark oxidized steel on unshaded ballast; not a substitute for in-situ trackside rail thermometers or local destressing records.
+
+---
+
+## 8. Operational Live Run Verification (Unified 787-Cell + $T_{\text{rail}}$ Pipeline)
+
+Execution log from `py -3.14 -u scripts/fetch_hybrid_forecast.py` after deleting `live_forecast_cache.json`:
+
+- **Generated Timestamp:** `2026-12-01T18:42:11Z`
+- **Total Processed Cells:** **787**
+  - **1991–2020 ERA5 Z-Score Engine:** **787 cells** (`APPLY_BIAS_CORRECTION = False`)
+  - **National Fallback Engine:** **0 cells**
+- **Operational Status:** Exit Code `0` (Success, 43.60s, Peak Memory 226.8 MB, 0 HTTP 429 retries across 16 batches)
+- **Live Statistical Tier Distribution:** `787 / 787` `near_normal` (winter gate active)
+- **Live $T_{\text{rail}}$ CWR Stress Distribution:** `787 / 787` `normal_thermal` ($T_{\text{rail}}$ min $22.0^\circ\text{C}$, median $32.3^\circ\text{C}$, max $40.3^\circ\text{C}$)
+- **Artifacts Updated:** `forecast.json` (400.7 KB) and `web/public/data/forecast.json` (400.7 KB)
 

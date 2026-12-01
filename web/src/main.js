@@ -9,10 +9,20 @@ setWorkerUrl(workerUrl);
 // =============================================================================
 
 const FORECAST_TIERS = ['strong_anomaly', 'elevated_anomaly', 'mild_anomaly', 'near_normal'];
+const RAIL_STRESS_TIERS = ['critical_cwr_stress', 'high_cwr_stress', 'watch_cwr', 'normal_thermal'];
 const HISTORICAL_TIERS = ['extreme', 'high', 'elevated', 'moderate'];
 
+const CORRIDOR_BOUNDS = {
+  all: [[61.0, 24.5], [75.5, 34.8]],
+  ml1_south: [[66.8, 24.7], [69.2, 27.9]],
+  ml1_central: [[68.6, 27.5], [71.9, 30.5]],
+  ml1_punjab: [[71.2, 29.8], [74.6, 31.8]],
+  ml1_north: [[71.3, 31.4], [74.6, 34.2]],
+  quetta_sibi: [[66.5, 27.6], [69.2, 30.6]]
+};
+
 const TIER_META = {
-  // Forecast Operational Tiers
+  // Forecast Operational Tiers (1991-2020 ERA5 Z-Score)
   strong_anomaly: {
     label: 'Strong Anomaly',
     short: 'Strong',
@@ -35,6 +45,32 @@ const TIER_META = {
     label: 'Near Normal',
     short: 'Near Normal',
     color: '#64748b', // Neutral Slate Gray - avoiding false all-clear green
+    code: 4
+  },
+
+  // Physical Rail Steel Temp (T_rail) / CWR Stress Proxy Tiers
+  critical_cwr_stress: {
+    label: 'Critical CWR Stress (≥65°C)',
+    short: 'Critical CWR',
+    color: '#ef4444',
+    code: 1
+  },
+  high_cwr_stress: {
+    label: 'High CWR Stress (≥58°C)',
+    short: 'High CWR',
+    color: '#f97316',
+    code: 2
+  },
+  watch_cwr: {
+    label: 'Watch CWR (≥50°C)',
+    short: 'Watch CWR',
+    color: '#eab308',
+    code: 3
+  },
+  normal_thermal: {
+    label: 'Normal Thermal (<50°C)',
+    short: 'Normal Thermal',
+    color: '#64748b',
     code: 4
   },
 
@@ -71,6 +107,11 @@ const TIER_COLORS = {
   mild_anomaly: '#eab308',
   near_normal: '#64748b',
 
+  critical_cwr_stress: '#ef4444',
+  high_cwr_stress: '#f97316',
+  watch_cwr: '#eab308',
+  normal_thermal: '#64748b',
+
   extreme: '#ef4444',
   high: '#f97316',
   elevated: '#eab308',
@@ -79,6 +120,7 @@ const TIER_COLORS = {
 
 const MODE_NAMES = {
   forecast_tier: 'Forecast (7-Day Anomaly)',
+  rail_stress_tier: 'Physical Rail Temp (T_rail)',
   tier_rank: 'Combined (Historical Baseline)',
   tier_air: 'Air (P95 Baseline)',
   tier_soil: 'Ground (P95 Baseline)'
@@ -96,6 +138,11 @@ const checkboxState = {
   mild_anomaly: true,
   near_normal: true,
 
+  critical_cwr_stress: true,
+  high_cwr_stress: true,
+  watch_cwr: true,
+  normal_thermal: true,
+
   extreme: true,
   high: true,
   elevated: true,
@@ -104,6 +151,7 @@ const checkboxState = {
 
 const totalsByMode = {
   forecast_tier: { strong_anomaly: 0, elevated_anomaly: 0, mild_anomaly: 0, near_normal: 0, total: 0 },
+  rail_stress_tier: { critical_cwr_stress: 0, high_cwr_stress: 0, watch_cwr: 0, normal_thermal: 0, total: 0 },
   tier_rank: { extreme: 0, high: 0, elevated: 0, moderate: 0, total: 0 },
   tier_air: { extreme: 0, high: 0, elevated: 0, moderate: 0, total: 0 },
   tier_soil: { extreme: 0, high: 0, elevated: 0, moderate: 0, total: 0 }
@@ -126,16 +174,21 @@ function escapeHtml(str) {
  * Returns the active tier list for the current exposure mode.
  */
 function getActiveTierList() {
-  return activeProp === 'forecast_tier' ? FORECAST_TIERS : HISTORICAL_TIERS;
+  if (activeProp === 'forecast_tier') return FORECAST_TIERS;
+  if (activeProp === 'rail_stress_tier') return RAIL_STRESS_TIERS;
+  return HISTORICAL_TIERS;
 }
 
 /**
  * Computes the total km and tier distribution for each mode from the GeoJSON features.
  */
 function computeTotals(geojson) {
-  for (const mode of ['forecast_tier', 'tier_rank', 'tier_air', 'tier_soil']) {
+  const allModes = ['forecast_tier', 'rail_stress_tier', 'tier_rank', 'tier_air', 'tier_soil'];
+  for (const mode of allModes) {
     if (mode === 'forecast_tier') {
       totalsByMode[mode] = { strong_anomaly: 0, elevated_anomaly: 0, mild_anomaly: 0, near_normal: 0, total: 0 };
+    } else if (mode === 'rail_stress_tier') {
+      totalsByMode[mode] = { critical_cwr_stress: 0, high_cwr_stress: 0, watch_cwr: 0, normal_thermal: 0, total: 0 };
     } else {
       totalsByMode[mode] = { extreme: 0, high: 0, elevated: 0, moderate: 0, total: 0 };
     }
@@ -144,7 +197,7 @@ function computeTotals(geojson) {
   for (const feat of geojson.features) {
     const props = feat.properties;
     const km = Number(props.length_km) || 0;
-    for (const mode of ['forecast_tier', 'tier_rank', 'tier_air', 'tier_soil']) {
+    for (const mode of allModes) {
       const tier = props[mode];
       if (tier && totalsByMode[mode][tier] !== undefined) {
         totalsByMode[mode][tier] += km;
@@ -159,7 +212,18 @@ function computeTotals(geojson) {
  */
 function renderFilterControls(onFilterChange) {
   const container = document.getElementById('tier-filter-list');
+  const titleEl = document.getElementById('tier-section-title');
   if (!container) return;
+
+  if (titleEl) {
+    if (activeProp === 'rail_stress_tier') {
+      titleEl.textContent = 'CWR Thermal Stress Tiers';
+    } else if (activeProp === 'forecast_tier') {
+      titleEl.textContent = 'Anomaly Tiers';
+    } else {
+      titleEl.textContent = 'Historical Exposure Tiers';
+    }
+  }
 
   container.innerHTML = '';
   const currentTiers = getActiveTierList();
@@ -264,7 +328,7 @@ function renderSummary() {
  * Injects synthetic hot spell data into the GeoJSON features (?demo=hot).
  */
 function applySyntheticHotSpell(geojson) {
-  // Deterministic seed pattern based on piece index
+  // Deterministic seed pattern based on piece index, showcasing both Z-score and T_rail CWR regimes
   geojson.features.forEach((feat, idx) => {
     const p = feat.properties;
     const mod = idx % 100;
@@ -273,29 +337,49 @@ function applySyntheticHotSpell(geojson) {
       p.forecast_z = 3.25;
       p.forecast_margin = 1.4;
       p.forecast_mean_c = 41.3;
-      p.forecast_max_c = 46.8;
+      p.forecast_max_c = 47.4;
       p.peak_day = '2026-06-25';
+      p.peak_rail_temp_c = 66.8;
+      p.rail_temp_uplift_c = 19.4;
+      p.rail_delta_from_neutral_c = 26.8;
+      p.peak_rail_day = '2026-06-25';
+      p.rail_stress_tier = 'critical_cwr_stress';
     } else if (mod < 45) {
       p.forecast_tier = 'elevated_anomaly';
       p.forecast_z = 1.78;
       p.forecast_margin = -0.8;
       p.forecast_mean_c = 38.7;
-      p.forecast_max_c = 44.2;
+      p.forecast_max_c = 44.5;
       p.peak_day = '2026-06-26';
+      p.peak_rail_temp_c = 61.2;
+      p.rail_temp_uplift_c = 16.7;
+      p.rail_delta_from_neutral_c = 21.2;
+      p.peak_rail_day = '2026-06-26';
+      p.rail_stress_tier = 'high_cwr_stress';
     } else if (mod < 85) {
       p.forecast_tier = 'mild_anomaly';
       p.forecast_z = 0.88;
       p.forecast_margin = -3.2;
       p.forecast_mean_c = 36.0;
-      p.forecast_max_c = 41.5;
+      p.forecast_max_c = 41.2;
       p.peak_day = '2026-06-27';
+      p.peak_rail_temp_c = 54.6;
+      p.rail_temp_uplift_c = 13.4;
+      p.rail_delta_from_neutral_c = 14.6;
+      p.peak_rail_day = '2026-06-27';
+      p.rail_stress_tier = 'watch_cwr';
     } else {
       p.forecast_tier = 'near_normal';
       p.forecast_z = 0.21;
       p.forecast_margin = -7.5;
       p.forecast_mean_c = 31.5;
-      p.forecast_max_c = 37.0;
+      p.forecast_max_c = 36.5;
       p.peak_day = '2026-06-28';
+      p.peak_rail_temp_c = 46.8;
+      p.rail_temp_uplift_c = 10.3;
+      p.rail_delta_from_neutral_c = 6.8;
+      p.peak_rail_day = '2026-06-28';
+      p.rail_stress_tier = 'normal_thermal';
     }
   });
 }
@@ -320,6 +404,11 @@ function restoreRealForecast(geojson, forecastData) {
       p.grid_point_id = fc.grid_point_id;
       p.dist_to_grid_point_km = fc.dist_to_grid_point_km;
       p.gate_passed = fc.gate_passed;
+      p.peak_rail_temp_c = fc.peak_rail_temp_c ?? null;
+      p.rail_temp_uplift_c = fc.rail_temp_uplift_c ?? null;
+      p.rail_delta_from_neutral_c = fc.rail_delta_from_neutral_c ?? null;
+      p.peak_rail_day = fc.peak_rail_day ?? fc.peak_day ?? null;
+      p.rail_stress_tier = fc.rail_stress_tier || 'normal_thermal';
     } else {
       p.forecast_tier = 'near_normal';
       p.forecast_engine = 'fallback';
@@ -331,6 +420,11 @@ function restoreRealForecast(geojson, forecastData) {
       p.grid_point_id = null;
       p.dist_to_grid_point_km = null;
       p.gate_passed = false;
+      p.peak_rail_temp_c = null;
+      p.rail_temp_uplift_c = null;
+      p.rail_delta_from_neutral_c = null;
+      p.peak_rail_day = null;
+      p.rail_stress_tier = 'normal_thermal';
     }
   });
 }
@@ -438,6 +532,17 @@ function initApp() {
           } else {
             allClearBanner.style.display = 'none';
           }
+        } else if (activeProp === 'rail_stress_tier') {
+          const stressKm = (totalsByMode.rail_stress_tier.critical_cwr_stress || 0) +
+                           (totalsByMode.rail_stress_tier.high_cwr_stress || 0) +
+                           (totalsByMode.rail_stress_tier.watch_cwr || 0);
+
+          if (stressKm === 0) {
+            allClearBanner.innerHTML = `<strong>ℹ️ Modeled peak rail steel temperatures are below 50°C (&lt;+10°C above 40°C CWR neutral) across all segments.</strong><br>Modeled proxy only; not an in-situ track thermometer.`;
+            allClearBanner.style.display = 'block';
+          } else {
+            allClearBanner.style.display = 'none';
+          }
         } else {
           allClearBanner.style.display = 'none';
         }
@@ -445,7 +550,9 @@ function initApp() {
 
       const statusEl = document.getElementById('status-line');
       if (statusEl) {
-        statusEl.textContent = `Active Pipeline: ${geojsonData.features.length} rail segments loaded`;
+        const totalCells = forecastData.metadata?.total_cells || Object.keys(forecastData.cells || {}).length || 787;
+        const fallbackCount = forecastData.metadata?.engine_counts?.fallback ?? 0;
+        statusEl.textContent = `All-Pakistan 1991–2020 ERA5: ${totalCells - fallbackCount}/${totalCells} cells • ${geojsonData.features.length.toLocaleString()} segments`;
       }
 
       // 5. Layer Filter Updates
@@ -471,14 +578,19 @@ function initApp() {
       }
 
       // 6. Layer Color Updates
-      function updateLayerColor() {
-        const colorExp = [
+      function buildTierColorExpression(propName) {
+        return [
           'match',
-          ['get', activeProp],
+          ['get', propName],
           'strong_anomaly', TIER_COLORS.strong_anomaly,
           'elevated_anomaly', TIER_COLORS.elevated_anomaly,
           'mild_anomaly', TIER_COLORS.mild_anomaly,
           'near_normal', TIER_COLORS.near_normal,
+
+          'critical_cwr_stress', TIER_COLORS.critical_cwr_stress,
+          'high_cwr_stress', TIER_COLORS.high_cwr_stress,
+          'watch_cwr', TIER_COLORS.watch_cwr,
+          'normal_thermal', TIER_COLORS.normal_thermal,
 
           'extreme', TIER_COLORS.extreme,
           'high', TIER_COLORS.high,
@@ -486,6 +598,10 @@ function initApp() {
           'moderate', TIER_COLORS.moderate,
           '#64748b'
         ];
+      }
+
+      function updateLayerColor() {
+        const colorExp = buildTierColorExpression(activeProp);
 
         if (map.getLayer('rail-lines-solid')) {
           map.setPaintProperty('rail-lines-solid', 'line-color', colorExp);
@@ -493,6 +609,35 @@ function initApp() {
         if (map.getLayer('rail-lines-dashed')) {
           map.setPaintProperty('rail-lines-dashed', 'line-color', colorExp);
         }
+      }
+
+      // Sidebar Collapse / Expand Controls (Mobile & Narrow Viewports)
+      const sidebarEl = document.getElementById('sidebar');
+      const collapseBtn = document.getElementById('sidebar-collapse-btn');
+      const expandBtn = document.getElementById('sidebar-expand-btn');
+      if (sidebarEl && collapseBtn && expandBtn) {
+        collapseBtn.addEventListener('click', () => {
+          sidebarEl.classList.add('collapsed');
+          expandBtn.style.display = 'block';
+        });
+        expandBtn.addEventListener('click', () => {
+          sidebarEl.classList.remove('collapsed');
+          expandBtn.style.display = 'none';
+        });
+      }
+
+      // Corridor Quick-Jump Selector
+      const corridorSelect = document.getElementById('corridor-jump');
+      if (corridorSelect) {
+        corridorSelect.addEventListener('change', (e) => {
+          const bounds = CORRIDOR_BOUNDS[e.target.value];
+          if (!bounds) return;
+          const isNarrow = window.innerWidth <= 640 || (sidebarEl && sidebarEl.classList.contains('collapsed'));
+          map.fitBounds(bounds, {
+            padding: { top: 40, bottom: 40, left: isNarrow ? 24 : 392, right: 40 },
+            duration: 900
+          });
+        });
       }
 
       // Render controls and summary
@@ -592,19 +737,7 @@ function initApp() {
           'line-cap': 'round'
         },
         paint: {
-          'line-color': [
-            'match',
-            ['get', activeProp],
-            'strong_anomaly', TIER_COLORS.strong_anomaly,
-            'elevated_anomaly', TIER_COLORS.elevated_anomaly,
-            'mild_anomaly', TIER_COLORS.mild_anomaly,
-            'near_normal', TIER_COLORS.near_normal,
-            'extreme', TIER_COLORS.extreme,
-            'high', TIER_COLORS.high,
-            'elevated', TIER_COLORS.elevated,
-            'moderate', TIER_COLORS.moderate,
-            '#64748b'
-          ],
+          'line-color': buildTierColorExpression(activeProp),
           'line-width': [
             'interpolate',
             ['linear'],
@@ -636,19 +769,7 @@ function initApp() {
         },
         paint: {
           'line-dasharray': [4, 2],
-          'line-color': [
-            'match',
-            ['get', activeProp],
-            'strong_anomaly', TIER_COLORS.strong_anomaly,
-            'elevated_anomaly', TIER_COLORS.elevated_anomaly,
-            'mild_anomaly', TIER_COLORS.mild_anomaly,
-            'near_normal', TIER_COLORS.near_normal,
-            'extreme', TIER_COLORS.extreme,
-            'high', TIER_COLORS.high,
-            'elevated', TIER_COLORS.elevated,
-            'moderate', TIER_COLORS.moderate,
-            '#64748b'
-          ],
+          'line-color': buildTierColorExpression(activeProp),
           'line-width': [
             'interpolate',
             ['linear'],
@@ -727,7 +848,8 @@ function initApp() {
         ]);
 
         const lineName = p.name ? escapeHtml(p.name) : `Track Segment (OSM Way #${p.osm_id})`;
-        const currentTier = p[activeProp] || (activeProp === 'forecast_tier' ? 'near_normal' : 'moderate');
+        const defaultTier = activeProp === 'rail_stress_tier' ? 'normal_thermal' : (activeProp === 'forecast_tier' ? 'near_normal' : 'moderate');
+        const currentTier = p[activeProp] || defaultTier;
         const meta = TIER_META[currentTier] || { label: currentTier, color: '#64748b' };
         const tierColor = meta.color;
         const tierLabel = meta.label;
@@ -735,33 +857,47 @@ function initApp() {
         // Engine Details & Badging
         const isFallback = p.forecast_engine === 'fallback';
         const engineBadgeClass = isFallback ? 'badge-national' : 'badge-punjab';
-        const engineBadgeText = isFallback ? 'National Summer Record Fallback' : 'Punjab Grid Z-Score Engine';
+        const engineBadgeText = isFallback ? 'National Summer Record Fallback' : '1991–2020 ERA5 Climatology';
 
         let metricsHtml = '';
 
-        if (activeProp === 'forecast_tier') {
-          const zScoreStr = p.forecast_z != null ? `${Number(p.forecast_z).toFixed(2)} \u03c3` : 'N/A (National Fallback)';
-          const marginStr = p.forecast_margin != null ? `${p.forecast_margin > 0 ? '+' : ''}${Number(p.forecast_margin).toFixed(1)} \u00b0C` : 'N/A (Punjab Z-Score)';
+        if (activeProp === 'forecast_tier' || activeProp === 'rail_stress_tier') {
+          const zScoreStr = p.forecast_z != null ? `${Number(p.forecast_z) >= 0 ? '+' : ''}${Number(p.forecast_z).toFixed(2)} \u03c3` : 'N/A';
           const gridPointStr = p.grid_point_id
             ? `${escapeHtml(p.grid_point_id)} (${Number(p.dist_to_grid_point_km || 0).toFixed(1)} km)`
-            : `Outside Coverage (${Number(p.dist_to_grid_point_km || 0).toFixed(1)} km from Punjab)`;
+            : 'N/A';
           const maxTempStr = p.forecast_max_c != null ? `${Number(p.forecast_max_c).toFixed(1)} \u00b0C` : '\u2014';
           const meanTempStr = p.forecast_mean_c != null ? `${Number(p.forecast_mean_c).toFixed(1)} \u00b0C` : '\u2014';
           const peakDayStr = p.peak_day ? escapeHtml(p.peak_day) : '\u2014';
 
+          const railTempStr = p.peak_rail_temp_c != null ? `${Number(p.peak_rail_temp_c).toFixed(1)} \u00b0C` : '\u2014';
+          const upliftStr = p.rail_temp_uplift_c != null ? `+${Number(p.rail_temp_uplift_c).toFixed(1)} \u00b0C` : '\u2014';
+          const neutralDeltaStr = p.rail_delta_from_neutral_c != null
+            ? `${Number(p.rail_delta_from_neutral_c) >= 0 ? '+' : ''}${Number(p.rail_delta_from_neutral_c).toFixed(1)} \u00b0C`
+            : '\u2014';
+          const cwrMeta = TIER_META[p.rail_stress_tier] || { label: p.rail_stress_tier || 'Normal Thermal (<50°C)' };
+
           metricsHtml = `
+            <span class="popup-section-heading">Statistical Climatology (1991–2020 ERA5)</span>
             <span class="popup-key">Forecast Daily Mean:</span>
             <span class="popup-val">${meanTempStr}</span>
             <span class="popup-key">Forecast Daily Max:</span>
             <span class="popup-val">${maxTempStr}</span>
-            <span class="popup-key">Peak Anomaly Day:</span>
-            <span class="popup-val">${peakDayStr}</span>
             <span class="popup-key">Daily Mean Z-Score:</span>
             <span class="popup-val z-score-val">${escapeHtml(zScoreStr)}</span>
-            <span class="popup-key">Summer Record Margin:</span>
-            <span class="popup-val">${escapeHtml(marginStr)}</span>
+            <span class="popup-key">Peak Anomaly Day:</span>
+            <span class="popup-val">${peakDayStr}</span>
             <span class="popup-key">Nearest Grid Point:</span>
             <span class="popup-val">${gridPointStr}</span>
+            <span class="popup-section-heading">Physical Rail Steel Proxy (T<sub>rail</sub>)</span>
+            <span class="popup-key">Peak Rail Steel Temp:</span>
+            <span class="popup-val z-score-val">${railTempStr}</span>
+            <span class="popup-key">Solar + Wind Uplift:</span>
+            <span class="popup-val">${upliftStr}</span>
+            <span class="popup-key">CWR Neutral Margin (vs 40°C):</span>
+            <span class="popup-val">${neutralDeltaStr}</span>
+            <span class="popup-key">CWR Stress Band:</span>
+            <span class="popup-val">${escapeHtml(cwrMeta.label)}</span>
           `;
         } else {
           // Historical Baseline Metrics
@@ -797,6 +933,7 @@ function initApp() {
           </div>
           <div class="popup-grid">
             ${metricsHtml}
+            <span class="popup-section-heading">Track Segment</span>
             <span class="popup-key">This piece:</span>
             <span class="popup-val">${thisPieceKm}</span>
             <span class="popup-key">Whole OSM way:</span>
@@ -805,7 +942,7 @@ function initApp() {
             <span class="popup-val">${usageConfidence}</span>
           </div>
           <div class="popup-footnote">Pieces are ~1 km cuts of an OSM way.</div>
-          <div class="popup-disclaimer">Statistical daily mean anomaly relative to 1991–2020 normal; not a track-failure threshold.</div>
+          <div class="popup-disclaimer">Statistical anomaly relative to 1991–2020 normal. Modeled rail steel proxy; not an in-situ track thermometer.</div>
         `;
 
         const popup = new Popup({ closeButton: true, maxWidth: '350px' })

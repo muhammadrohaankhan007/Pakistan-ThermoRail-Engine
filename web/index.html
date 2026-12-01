@@ -4,23 +4,31 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Pakistan ThermoRail - Hybrid Risk & Forecast Engine</title>
+    <title>Pakistan ThermoRail - Rail Heat Anomaly &amp; Thermal Stress Engine</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <div id="map"></div>
 
+    <!-- Floating Re-open Button (visible when sidebar is collapsed) -->
+    <button id="sidebar-expand-btn" class="sidebar-expand-btn" type="button" aria-label="Open ThermoRail panel" style="display: none;">
+      ☰ ThermoRail
+    </button>
+
     <!-- Main Control Sidebar -->
     <aside id="sidebar" class="sidebar">
       <header class="panel-header">
         <div class="header-top-row">
-          <div class="header-tag">OPERATIONAL RISK PIPELINE v3</div>
-          <button id="demo-toggle-btn" class="demo-btn" type="button" title="Simulate a summer hot spell (?demo=hot)">DEMO HOT</button>
+          <div class="header-tag">ALL-PAKISTAN ERA5 (787/787)</div>
+          <div class="header-actions">
+            <button id="demo-toggle-btn" class="demo-btn" type="button" title="Simulate a summer hot spell (?demo=hot)">DEMO HOT</button>
+            <button id="sidebar-collapse-btn" class="collapse-btn" type="button" title="Collapse panel" aria-label="Collapse panel">✕</button>
+          </div>
         </div>
         <div id="demo-badge" class="demo-badge" style="display: none;">DEMO MODE ACTIVE (?demo=hot)</div>
-        
+
         <h1>Pakistan ThermoRail</h1>
-        <p class="subtitle">Live Rail Heat Anomaly & Baseline Climatology</p>
+        <p class="subtitle">1991–2020 ERA5 Anomaly &amp; Physical Rail Steel Temp (T<sub>rail</sub>)</p>
         <p id="forecast-time-line" class="forecast-meta-time">Loading forecast timestamp...</p>
         <p id="status-line" class="status-line">Loading pipeline data...</p>
 
@@ -31,8 +39,11 @@
 
       <section class="panel-section">
         <span class="section-title">Operational Metric Mode</span>
-        <div class="toggle-group" role="group" aria-label="Exposure Mode">
+        <div class="toggle-group" role="group" aria-label="Live Operational Mode">
           <button type="button" class="toggle-btn active" data-prop="forecast_tier" id="btn-forecast">Forecast (7-Day)</button>
+          <button type="button" class="toggle-btn" data-prop="rail_stress_tier" id="btn-rail-temp">Rail Temp (T<sub>rail</sub>)</button>
+        </div>
+        <div class="toggle-group toggle-group-secondary" role="group" aria-label="Historical Exposure Mode">
           <button type="button" class="toggle-btn" data-prop="tier_rank" id="btn-combined">Combined (Hist)</button>
           <button type="button" class="toggle-btn" data-prop="tier_air" id="btn-air">Air (P95)</button>
           <button type="button" class="toggle-btn" data-prop="tier_soil" id="btn-soil">Ground (P95)</button>
@@ -40,8 +51,20 @@
       </section>
 
       <section class="panel-section">
+        <label class="section-title" for="corridor-jump">Corridor Quick-Jump</label>
+        <select id="corridor-jump" class="corridor-select" aria-label="Jump to railway corridor">
+          <option value="all">All Pakistan (Full Network)</option>
+          <option value="ml1_south">Karachi – Rohri (ML-1 South)</option>
+          <option value="ml1_central">Rohri – Multan (ML-1 Central)</option>
+          <option value="ml1_punjab">Multan – Lahore (ML-1 Punjab)</option>
+          <option value="ml1_north">Lahore – Peshawar (ML-1 North)</option>
+          <option value="quetta_sibi">Quetta – Sibi / Rohri</option>
+        </select>
+      </section>
+
+      <section class="panel-section">
         <div class="section-header-inline">
-          <span class="section-title">Anomaly Tiers</span>
+          <span class="section-title" id="tier-section-title">Anomaly Tiers</span>
           <span class="section-subtitle">Uncheck to filter</span>
         </div>
         <div class="filter-list" id="tier-filter-list">
@@ -57,28 +80,28 @@
       </section>
 
       <section class="panel-section pipeline-legend">
-        <span class="section-title">Dual-Engine Visual Architecture</span>
+        <span class="section-title">Dual-Layer Analytical Architecture</span>
         <div class="engine-legend-box">
           <div class="engine-heading-row">
             <span class="line-sample solid-sample"></span>
-            <span class="engine-badge-sample badge-punjab">Punjab Grid Point Engine</span>
+            <span class="engine-badge-sample badge-punjab">All-Pakistan 1991–2020 ERA5 (787/787)</span>
           </div>
-          <p class="engine-desc"><strong>Solid lines:</strong> Scored against 1991–2020 WMO normal ($Z = \frac{T - \mu}{\sigma}$) using $\pm 7$-day 24-hr daily mean climatology. Gated by May–June daily mean $P_{95} - 3^\circ\text{C}$.</p>
-          <p class="engine-desc" style="margin-top: 4px; color: #fbbf24;"><em>Note: The forecast model ran about 0.9 &deg;C (0.3 &sigma;) cooler than the reference climatology in May–June, and more in parts of central Punjab, so anomalies may be understated.</em></p>
+          <p class="engine-desc"><strong>Statistical Anomaly:</strong> Daily mean Z-score vs. 1991–2020 WMO normal (&plusmn;7-day DOY window), gated by May–June daily mean P95 &minus; 3&deg;C across all 787 cells (0 fallback).</p>
+          <p class="engine-desc" style="margin-top: 4px; color: #fbbf24;"><em>Note: The forecast model ran ~0.9&deg;C cooler than ERA5 in central Punjab; inter-annual bias correction was rejected after degrading southern corridor points (&gt;0.3&deg;C), so live anomalies run uncorrected and may be slightly understated.</em></p>
         </div>
         <div class="engine-legend-box">
           <div class="engine-heading-row">
-            <span class="line-sample dashed-sample"></span>
-            <span class="engine-badge-sample badge-national">National Summer Record Fallback</span>
+            <span class="line-sample solid-sample" style="background-color: #f97316;"></span>
+            <span class="engine-badge-sample badge-national">Physical Rail Steel Temp (T<sub>rail</sub>)</span>
           </div>
-          <p class="engine-desc"><strong>Dashed lines:</strong> Scored by margin relative to May–June 2026 maximum ($\text{margin} = T_{\text{max}} - \text{SummerMax}$, arbitrary stopgap cutoffs: $-2^\circ\text{C}, -5^\circ\text{C}$).</p>
+          <p class="engine-desc"><strong>CWR Thermal Proxy:</strong> Steady-state solar &amp; wind uplift over daily max air temp (capped at +22&deg;C), compared against a 40&deg;C hot-climate CWR neutral reference (Watch &ge;50&deg;C, High &ge;58&deg;C, Critical &ge;65&deg;C).</p>
         </div>
       </section>
 
       <footer class="panel-footer">
         <div class="notes">
-          <p><strong>Climatological Anomaly:</strong> Scores denote statistical deviations from local normal temperatures, not deterministic track failure or buckling thresholds.</p>
-          <p><strong>No Claim of Forecast Accuracy:</strong> Weather forecasts are statistical model estimates from numerical weather prediction.</p>
+          <p><strong>Climatological Anomaly:</strong> Z-scores denote statistical deviations relative to 1991–2020 normal, not deterministic track-failure thresholds.</p>
+          <p><strong>Modeled Rail Proxy:</strong> T<sub>rail</sub> assumes dark oxidized steel (&alpha;=0.80) on unshaded ballast and is not a substitute for in-situ trackside rail thermometers.</p>
         </div>
         <div class="credits">
           <p>Basemap: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> / <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> / &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</p>
