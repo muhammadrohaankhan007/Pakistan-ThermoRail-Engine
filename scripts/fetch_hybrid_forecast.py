@@ -46,6 +46,69 @@ REQUEST_TIMEOUT_SEC = 45
 GATE_C = 3.0  # Documented parameter: forecast daily mean must come within GATE_C of May-June P95 daily mean
 APPLY_BIAS_CORRECTION = False  # Bias correction remains disabled on main (evaluated & rejected on bias-correction branch)
 
+# Physical Rail Steel Temperature (T_rail) & CWR Thermal Stress Proxy Constants
+RAIL_NEUTRAL_TEMP_C = 40.0       # Hot-climate South Asian broad-gauge CWR reference neutral temperature (38-40 C band)
+RAIL_SOLAR_ABSORPTIVITY = 0.80   # Dark oxidized steel rail absorptivity (alpha)
+RAIL_GEOM_EXPOSURE_FACTOR = 0.42 # Sunlit projected area to total convective/radiative perimeter ratio
+RAIL_RADIATIVE_H = 6.0           # Linearized radiative heat transfer coefficient [W/(m^2*K)]
+RAIL_UPLIFT_MIN_C = 0.0
+RAIL_UPLIFT_MAX_C = 22.0         # Physical upper bound on rail-air differential under high insolation & calm wind
+RAIL_STRESS_THRESHOLDS_C = {
+    "critical_cwr_stress": 65.0,  # >= +25 C above T_neutral
+    "high_cwr_stress": 58.0,      # >= +18 C above T_neutral
+    "watch_cwr": 50.0,            # >= +10 C above T_neutral
+}
+RAIL_TEMP_DISCLAIMER = (
+    "Modeled steel surface proxy assuming standard dark oxidized rail emissivity (alpha=0.80) "
+    "and unshaded ballast exposure against a 40.0 C hot-climate CWR neutral reference; "
+    "not a substitute for in-situ trackside rail thermometers or local destressing records."
+)
+
+
+def estimate_rail_temp_c(air_max_c, shortwave_rad_mj_m2=None, wind_10m_kmh=None):
+    """
+    Estimates daily peak rail head steel temperature T_rail [deg C] from daily max air
+    temperature, daily shortwave radiation sum [MJ/m^2], and 10m wind speed [km/h].
+
+    Uses a steady-state railway energy-balance uplift bounded to [0.0, 22.0] deg C:
+      I_peak = clip(36.3 * R_sum, 0, 1100) [W/m^2]
+      v_eff  = max(0.5, 0.55 * (wind_10m_kmh / 3.6)) [m/s] (track-level boundary attenuation)
+      h_c    = 8.0 + 4.5 * (v_eff ** 0.8) [W/(m^2*K)]
+      dT     = clip((f_geom * alpha * I_peak) / (h_c + h_r), 0.0, 22.0)
+
+    Falls back to a documented empirical daytime uplift when solar radiation is null.
+    Returns (rail_temp_c, uplift_c, used_fallback_bool).
+    """
+    t_air = float(air_max_c)
+    if shortwave_rad_mj_m2 is None or (isinstance(shortwave_rad_mj_m2, float) and math.isnan(shortwave_rad_mj_m2)):
+        uplift = max(RAIL_UPLIFT_MIN_C, min(0.35 * t_air - 1.0, 18.0))
+        return round(t_air + uplift, 1), round(uplift, 1), True
+
+    r_sum = max(0.0, float(shortwave_rad_mj_m2))
+    i_peak = min(36.3 * r_sum, 1100.0)
+
+    if wind_10m_kmh is None or (isinstance(wind_10m_kmh, float) and math.isnan(wind_10m_kmh)):
+        v_10m_ms = 3.0  # Moderate reference 10m wind speed when wind forecast is null
+    else:
+        v_10m_ms = max(0.0, float(wind_10m_kmh) / 3.6)
+
+    v_eff = max(0.5, 0.55 * v_10m_ms)
+    h_c = 8.0 + 4.5 * (v_eff ** 0.8)
+    raw_uplift = (RAIL_GEOM_EXPOSURE_FACTOR * RAIL_SOLAR_ABSORPTIVITY * i_peak) / (h_c + RAIL_RADIATIVE_H)
+    uplift = max(RAIL_UPLIFT_MIN_C, min(raw_uplift, RAIL_UPLIFT_MAX_C))
+    return round(t_air + uplift, 1), round(uplift, 1), False
+
+
+def classify_rail_stress_tier(rail_temp_c):
+    """Classifies estimated peak rail temperature into CWR thermal stress proxy bands."""
+    if rail_temp_c >= RAIL_STRESS_THRESHOLDS_C["critical_cwr_stress"]:
+        return "critical_cwr_stress"
+    if rail_temp_c >= RAIL_STRESS_THRESHOLDS_C["high_cwr_stress"]:
+        return "high_cwr_stress"
+    if rail_temp_c >= RAIL_STRESS_THRESHOLDS_C["watch_cwr"]:
+        return "watch_cwr"
+    return "normal_thermal"
+
 
 def _compute_backoff_seconds(attempt, retry_after_header=None):
     """Computes exponential jittered backoff (capped at BACKOFF_MAX_SEC), honoring numeric Retry-After."""
@@ -84,9 +147,9 @@ def fetch_live_daily_forecasts(cells_df, cache_file="live_forecast_cache.json"):
             try:
                 with open(cache_file, "r", encoding="utf-8") as f:
                     cached_data = json.load(f)
-                # Verify schema has daily_mean_c
+                # Verify schema has daily_mean_c and shortwave_radiation_sum
                 sample_val = next(iter(cached_data.values())) if cached_data else {}
-                if len(cached_data) == total_cells and "daily_mean_c" in sample_val:
+                if len(cached_data) == total_cells and "daily_mean_c" in sample_val and "shortwave_radiation_sum" in sample_val:
                     return cached_data
             except Exception as e:
                 print(f"Cache load failed: {e}. Fetching fresh data...")
@@ -106,7 +169,12 @@ def fetch_live_daily_forecasts(cells_df, cache_file="live_forecast_cache.json"):
         params = {
             "latitude": lats,
             "longitude": lons,
-            "daily": ["temperature_2m_max", "temperature_2m_mean"],
+            "daily": [
+                "temperature_2m_max",
+                "temperature_2m_mean",
+                "shortwave_radiation_sum",
+                "wind_speed_10m_max",
+            ],
             "hourly": ["temperature_2m"],
             "timezone": "auto",
             "forecast_days": 7
@@ -127,6 +195,8 @@ def fetch_live_daily_forecasts(cells_df, cache_file="live_forecast_cache.json"):
                         dates = d.get("time", [])
                         max_temps = [v for v in d.get("temperature_2m_max", []) if v is not None]
                         api_daily_means = [v for v in d.get("temperature_2m_mean", []) if v is not None]
+                        rad_sums = d.get("shortwave_radiation_sum", [])
+                        wind_maxes = d.get("wind_speed_10m_max", [])
 
                         h = loc.get("hourly", {})
                         h_times = h.get("time", [])
@@ -157,14 +227,18 @@ def fetch_live_daily_forecasts(cells_df, cache_file="live_forecast_cache.json"):
                             results[c_id] = {
                                 "dates": dates,
                                 "daily_max_c": max_temps,
-                                "daily_mean_c": mean_temps
+                                "daily_mean_c": mean_temps,
+                                "shortwave_radiation_sum": rad_sums,
+                                "wind_speed_10m_max": wind_maxes,
                             }
                         else:
                             # Fallback if specific cell returned empty
                             results[c_id] = {
                                 "dates": [datetime.date.today().isoformat()],
                                 "daily_max_c": [float(sub_df.iloc[i].get("air_max_c", 35.0))],
-                                "daily_mean_c": [float(sub_df.iloc[i].get("air_max_c", 35.0)) - 6.0]
+                                "daily_mean_c": [float(sub_df.iloc[i].get("air_max_c", 35.0)) - 6.0],
+                                "shortwave_radiation_sum": [None],
+                                "wind_speed_10m_max": [None],
                             }
                     success = True
                     break
@@ -238,11 +312,25 @@ def score_cell_forecast(cell_row, f_entry, base_lookup, gate_lookup, gate_c=GATE
     dates = f_entry.get("dates", [])
     daily_maxes = f_entry.get("daily_max_c", [])
     daily_means = f_entry.get("daily_mean_c", [])
+    rad_sums = f_entry.get("shortwave_radiation_sum", [])
+    wind_maxes = f_entry.get("wind_speed_10m_max", [])
 
     if not dates or not daily_maxes or not daily_means:
         dates = [datetime.date.today().isoformat()]
         daily_maxes = [cell_hist_max]
         daily_means = [cell_hist_max - 6.0]
+
+    # Compute 7-day peak physical rail steel temperature (T_rail) & CWR stress proxy
+    daily_rail_estimates = []
+    for idx_d, (d_str, t_max) in enumerate(zip(dates, daily_maxes)):
+        r_val = rad_sums[idx_d] if idx_d < len(rad_sums) else None
+        w_val = wind_maxes[idx_d] if idx_d < len(wind_maxes) else None
+        t_rail, uplift, _ = estimate_rail_temp_c(t_max, r_val, w_val)
+        daily_rail_estimates.append((t_rail, uplift, d_str))
+    daily_rail_estimates.sort(key=lambda x: x[0], reverse=True)
+    peak_rail_temp_c, rail_temp_uplift_c, peak_rail_day = daily_rail_estimates[0]
+    rail_delta_from_neutral_c = round(peak_rail_temp_c - RAIL_NEUTRAL_TEMP_C, 1)
+    rail_stress_tier = classify_rail_stress_tier(peak_rail_temp_c)
 
     if in_cov and pt_id and pt_id in gate_lookup:
         daily_z_scores = []
@@ -287,7 +375,12 @@ def score_cell_forecast(cell_row, f_entry, base_lookup, gate_lookup, gate_c=GATE
             "z": round(float(peak_z), 2),
             "margin": None,
             "gate_passed": bool(gate_passed),
-            "tier": tier
+            "tier": tier,
+            "peak_rail_temp_c": peak_rail_temp_c,
+            "rail_temp_uplift_c": rail_temp_uplift_c,
+            "rail_delta_from_neutral_c": rail_delta_from_neutral_c,
+            "peak_rail_day": peak_rail_day,
+            "rail_stress_tier": rail_stress_tier,
         }, tier, "punjab_zscore"
 
     else:
@@ -316,7 +409,12 @@ def score_cell_forecast(cell_row, f_entry, base_lookup, gate_lookup, gate_c=GATE
             "z": None,
             "margin": round(float(margin), 1),
             "gate_passed": False,
-            "tier": tier
+            "tier": tier,
+            "peak_rail_temp_c": peak_rail_temp_c,
+            "rail_temp_uplift_c": rail_temp_uplift_c,
+            "rail_delta_from_neutral_c": rail_delta_from_neutral_c,
+            "peak_rail_day": peak_rail_day,
+            "rail_stress_tier": rail_stress_tier,
         }, tier, "fallback"
 
 
@@ -413,6 +511,15 @@ def run_pipeline():
     )
 
     # 4. Assemble final lightweight forecast payload
+    rail_stress_summary = {
+        "critical_cwr_stress": 0,
+        "high_cwr_stress": 0,
+        "watch_cwr": 0,
+        "normal_thermal": 0,
+    }
+    for c_val in cells_output.values():
+        rail_stress_summary[c_val["rail_stress_tier"]] += 1
+
     now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     forecast_payload = {
         "metadata": {
@@ -432,9 +539,20 @@ def run_pipeline():
             "apply_bias_correction": APPLY_BIAS_CORRECTION,
             "baseline_dataset": baselines_parquet,
             "gate_dataset": gate_csv,
+            "rail_temp_model": {
+                "formulation": "T_rail = T_air_max + clip((f_geom * alpha * I_peak) / (h_c(v_eff) + h_r), 0, 22)",
+                "neutral_temp_c": RAIL_NEUTRAL_TEMP_C,
+                "alpha": RAIL_SOLAR_ABSORPTIVITY,
+                "f_geom": RAIL_GEOM_EXPOSURE_FACTOR,
+                "h_r_w_m2k": RAIL_RADIATIVE_H,
+                "uplift_bounds_c": [RAIL_UPLIFT_MIN_C, RAIL_UPLIFT_MAX_C],
+                "stress_thresholds_c": RAIL_STRESS_THRESHOLDS_C,
+                "rail_temp_disclaimer": RAIL_TEMP_DISCLAIMER,
+            },
             "total_cells": total_cells,
             "engine_counts": engine_counts,
-            "tier_summary": tier_counts
+            "tier_summary": tier_counts,
+            "rail_stress_summary": rail_stress_summary,
         },
         "cells": cells_output
     }
