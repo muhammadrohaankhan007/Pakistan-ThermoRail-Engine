@@ -44,6 +44,7 @@ BACKOFF_BASE_SEC = 5.0
 BACKOFF_MAX_SEC = 60.0
 REQUEST_TIMEOUT_SEC = 45
 GATE_C = 3.0  # Documented parameter: forecast daily mean must come within GATE_C of May-June P95 daily mean
+APPLY_BIAS_CORRECTION = False  # Bias correction remains disabled on main (evaluated & rejected on bias-correction branch)
 
 
 def _compute_backoff_seconds(attempt, retry_after_header=None):
@@ -353,9 +354,11 @@ def run_pipeline():
     print("=" * 70)
     print(f"Initial Memory: {get_memory_usage_mb():.1f} MB")
 
-    baselines_parquet = "punjab_grid_point_baselines.parquet"
+    unified_baselines_parquet = "pakistan_grid_point_baselines.parquet"
+    unified_gate_csv = "pakistan_grid_point_gate_p95.csv"
+    baselines_parquet = unified_baselines_parquet if os.path.exists(unified_baselines_parquet) else "punjab_grid_point_baselines.parquet"
     baselines_csv = "punjab_grid_point_baselines.csv"
-    gate_csv = "punjab_grid_point_gate_p95.csv"
+    gate_csv = unified_gate_csv if os.path.exists(unified_gate_csv) else "punjab_grid_point_gate_p95.csv"
     cell_mapping_csv = "cell_grid_mapping.csv"
     output_forecast_json = "forecast.json"
     web_forecast_json = os.path.join("web", "public", "data", "forecast.json")
@@ -380,12 +383,15 @@ def run_pipeline():
     col_std = "std_daily_mean_c" if "std_daily_mean_c" in df_base.columns else "std_daily_max_c"
 
     # Fast baseline lookup: (grid_point_id, day_of_year) -> (mean, std)
-    base_lookup = {}
-    for _, row in df_base.iterrows():
-        base_lookup[(row["grid_point_id"], int(row["day_of_year"]))] = (
-            float(row[col_mean]),
-            float(row[col_std])
+    base_lookup = {
+        (gid, int(doy)): (float(m), float(s))
+        for gid, doy, m, s in zip(
+            df_base["grid_point_id"],
+            df_base["day_of_year"],
+            df_base[col_mean],
+            df_base[col_std],
         )
+    }
 
     print(f"Loading May-June daily mean P95 gate thresholds from {gate_csv}...")
     df_gate = pd.read_csv(gate_csv)
@@ -418,7 +424,14 @@ def run_pipeline():
             "heat_gate_parameter_c": GATE_C,
             "gate_rule": f"Flagged anomaly requires forecast daily mean >= (grid point May-June P95 daily mean - {GATE_C} deg C)",
             "gate_rationale": "Suppresses mild seasonal or winter alerts; piece must experience near-summer peak thermal conditions to trigger risk tiers",
-            "fallback_note": "Non-Punjab corridors use arbitrary stopgap cutoffs (-2.0 C, -5.0 C) against 2026 summer maximum until 1991-2020 baselines are extended nationwide",
+            "fallback_note": (
+                "All 787 railway cells nationwide use 1991-2020 ERA5 daily mean Z-score baselines and May-June P95 gates (0 fallback cells)."
+                if engine_counts["fallback"] == 0
+                else "Non-Punjab corridors use arbitrary stopgap cutoffs (-2.0 C, -5.0 C) against 2026 summer maximum until 1991-2020 baselines are extended nationwide"
+            ),
+            "apply_bias_correction": APPLY_BIAS_CORRECTION,
+            "baseline_dataset": baselines_parquet,
+            "gate_dataset": gate_csv,
             "total_cells": total_cells,
             "engine_counts": engine_counts,
             "tier_summary": tier_counts
