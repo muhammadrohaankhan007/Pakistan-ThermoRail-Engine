@@ -10,6 +10,7 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+public/data/pk_rail_heat_v2_public.geojson
 *.local
 
 # Editor directories and files

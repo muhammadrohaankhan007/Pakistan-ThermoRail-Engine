@@ -18,10 +18,10 @@
   /* WCAG AA >= 7.0:1 on white/subtle surfaces */
   --accent-blue: #075985;
   --accent-blue-hover: #0c4a6e;
-  --accent-crimson: #991b1b;
-  --accent-amber: #c2410c;
-  --accent-ochre: #d97706;
-  --accent-slate: #475569;
+  --accent-crimson: #3d030a;
+  --accent-amber: #8c1e04;
+  --accent-ochre: #9e6200;
+  --accent-slate: #818fa1;
 
   /* Modular type scale (12 / 14 / 16 / 20 / 28) */
   --text-xs: 12px;
@@ -152,12 +152,23 @@ body.rtl-mode {
   margin-bottom: var(--space-2);
 }
 
-.skeleton-title { width: 68%; height: 16px; }
-.skeleton-sub { width: 92%; }
+.skeleton-title {
+  width: 68%;
+  height: 16px;
+}
+
+.skeleton-sub {
+  width: 92%;
+}
 
 @keyframes skeleton-shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0% {
+    background-position: 200% 0;
+  }
+
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 .loading-title {
@@ -1870,6 +1881,7 @@ body.rtl-mode {
     min-width: 44px;
     min-height: 44px;
   }
+
   .segment-panel {
     top: auto;
     bottom: 0;
@@ -1880,6 +1892,7 @@ body.rtl-mode {
     border-radius: 10px 10px 0 0;
     border-bottom: none;
   }
+
   body.sim-active {
     --sim-h: 42px;
   }

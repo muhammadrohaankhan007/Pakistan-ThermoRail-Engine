@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/trim_geojson.mjs",
     "build": "vite build",
     "preview": "vite preview"
   },

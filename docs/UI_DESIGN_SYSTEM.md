@@ -17,11 +17,11 @@
 - **Single Institutional Accent:**
   - `--accent-blue`: `#075985` (7.56:1 on white)
   - `--accent-blue-hover`: `#0c4a6e`
-- **Sequential Warm Tier Ramp (with line-weight / dash second cues):**
-  - Near normal / Lower share: `#475569` (neutral grey-blue, thin solid)
-  - Slightly above normal / Next ~32%: `#b45309` (warm amber-ochre, dashed swatch / medium width)
-  - Above normal / Next ~15%: `#c2410c` (burnt orange, medium-heavy width)
-  - Well above normal / Highest ~5%: `#991b1b` (deep crimson, heaviest width)
+- **Sequential Warm Tier Ramp (monotonic luminance, every adjacent pair >= 1.52:1, every tier >= 3.02:1 vs basemap `#f3f5f8` and casing `#ffffff`):**
+  - Near normal / Lower share: `#818fa1` (receding cool slate-blue, thin solid `1.2px–3.8px`; `3.02:1` vs basemap, `3.29:1` vs casing)
+  - Slightly above normal / Next ~32%: `#9e6200` (warm amber-ochre + on-map dashed tick overlay; `4.58:1` vs basemap, `1.52:1` vs Near normal)
+  - Above normal / Next ~15%: `#8c1e04` (deep rust-orange, medium-heavy width; `8.35:1` vs basemap, `1.82:1` vs Slightly above)
+  - Well above normal / Highest ~5%: `#3d030a` (deepest maroon-crimson, heaviest width; `15.81:1` vs basemap, `1.89:1` vs Above normal)
   - Rail line casing: `#ffffff` (`+2.4px` underneath rail lines) over desaturated `#f3f5f8` basemap.
 
 ### Typography & Spacing

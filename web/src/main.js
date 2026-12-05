@@ -45,31 +45,32 @@ const CORRIDOR_BOUNDS = {
 
 const TIER_META = {
   // Forecast Operational Tiers (1991-2020 ERA5 Z-Score, relative to local normal)
+  // Monotonic luminance ramp: every adjacent pair >= 1.52:1; every tier >= 3.02:1 vs basemap #f3f5f8 & casing #ffffff
   strong_anomaly: {
     label: 'Well above normal',
     short: 'Well above normal',
-    color: '#991b1b',
+    color: '#3d030a',
     cueClass: 'cue-heavy',
     code: 1
   },
   elevated_anomaly: {
     label: 'Above normal',
     short: 'Above normal',
-    color: '#c2410c',
+    color: '#8c1e04',
     cueClass: 'cue-medium',
     code: 2
   },
   mild_anomaly: {
     label: 'Slightly above normal',
     short: 'Slightly above normal',
-    color: '#b45309',
+    color: '#9e6200',
     cueClass: 'cue-dashed',
     code: 3
   },
   near_normal: {
     label: 'Near normal',
     short: 'Near normal',
-    color: '#475569',
+    color: '#818fa1',
     cueClass: 'cue-thin',
     code: 4
   },
@@ -78,28 +79,28 @@ const TIER_META = {
   critical_cwr_stress: {
     label: 'Modeled estimate',
     short: 'Modeled',
-    color: '#991b1b',
+    color: '#3d030a',
     cueClass: 'cue-heavy',
     code: 1
   },
   high_cwr_stress: {
     label: 'Modeled estimate',
     short: 'Modeled',
-    color: '#c2410c',
+    color: '#8c1e04',
     cueClass: 'cue-medium',
     code: 2
   },
   watch_cwr: {
     label: 'Modeled estimate',
     short: 'Modeled',
-    color: '#d97706',
+    color: '#9e6200',
     cueClass: 'cue-dashed',
     code: 3
   },
   normal_thermal: {
     label: 'Modeled estimate',
     short: 'Modeled',
-    color: '#475569',
+    color: '#818fa1',
     cueClass: 'cue-thin',
     code: 4
   },
@@ -108,48 +109,48 @@ const TIER_META = {
   extreme: {
     label: 'Highest share',
     short: 'Highest share',
-    color: '#991b1b',
+    color: '#3d030a',
     cueClass: 'cue-heavy',
     code: 1
   },
   high: {
     label: 'Next share',
     short: 'Next share',
-    color: '#c2410c',
+    color: '#8c1e04',
     cueClass: 'cue-medium',
     code: 2
   },
   elevated: {
     label: 'Next share',
     short: 'Next share',
-    color: '#b45309',
+    color: '#9e6200',
     cueClass: 'cue-dashed',
     code: 3
   },
   moderate: {
     label: 'Lower share',
     short: 'Lower share',
-    color: '#475569',
+    color: '#818fa1',
     cueClass: 'cue-thin',
     code: 4
   }
 };
 
 const TIER_COLORS = {
-  strong_anomaly: '#991b1b',
-  elevated_anomaly: '#c2410c',
-  mild_anomaly: '#b45309',
-  near_normal: '#475569',
+  strong_anomaly: '#3d030a',
+  elevated_anomaly: '#8c1e04',
+  mild_anomaly: '#9e6200',
+  near_normal: '#818fa1',
 
-  critical_cwr_stress: '#991b1b',
-  high_cwr_stress: '#c2410c',
-  watch_cwr: '#d97706',
-  normal_thermal: '#475569',
+  critical_cwr_stress: '#3d030a',
+  high_cwr_stress: '#8c1e04',
+  watch_cwr: '#9e6200',
+  normal_thermal: '#818fa1',
 
-  extreme: '#991b1b',
-  high: '#c2410c',
-  elevated: '#b45309',
-  moderate: '#475569'
+  extreme: '#3d030a',
+  high: '#8c1e04',
+  elevated: '#9e6200',
+  moderate: '#818fa1'
 };
 
 const MODE_NAMES = {
@@ -719,8 +720,8 @@ async function initApp() {
 
   let focusedFeature = null;
 
-  // 1. Start fetches immediately in parallel (cache: 'no-store' on forecast.json to prevent stale browser cache)
-  const geojsonPromise = fetch(import.meta.env.BASE_URL + 'data/pk_rail_heat_v2.geojson').then(r => {
+  // 1. Start fetches immediately in parallel (trimmed public GeoJSON + no-store forecast.json)
+  const geojsonPromise = fetch(import.meta.env.BASE_URL + 'data/pk_rail_heat_v2_public.geojson').then(r => {
     if (!r.ok) throw new Error(`HTTP ${r.status} fetching GeoJSON: ${r.statusText}`);
     return r.json();
   });
@@ -906,6 +907,17 @@ async function initApp() {
         if (map.getLayer('rail-lines-dashed')) {
           map.setFilter('rail-lines-dashed', filterExp);
         }
+        if (map.getLayer('rail-lines-mild-dash')) {
+          if (activeProp === 'rail_stress_tier') {
+            map.setFilter('rail-lines-mild-dash', ['==', ['literal', 1], 2]);
+          } else {
+            const mildKey = activeProp === 'forecast_tier' ? 'mild_anomaly' : 'elevated';
+            map.setFilter(
+              'rail-lines-mild-dash',
+              checkboxState[mildKey] ? ['==', ['get', activeProp], mildKey] : ['==', ['literal', 1], 2]
+            );
+          }
+        }
       }
 
       // 6. Layer Color & Tier-Width Updates (Continuous ramp for modeled T_rail; colour + width hierarchy for forecast/historical)
@@ -951,21 +963,22 @@ async function initApp() {
             12, 5.4 + casingOffset
           ];
         }
+        // Near normal / lower tier stays thinner so normal lines recede behind anomalies
         const tierBoost = [
           'match', ['get', propName],
-          'strong_anomaly', 1.5,
-          'extreme', 1.5,
-          'elevated_anomaly', 0.9,
-          'high', 0.9,
-          'mild_anomaly', 0.4,
-          'elevated', 0.4,
+          'strong_anomaly', 2.2,
+          'extreme', 2.2,
+          'elevated_anomaly', 1.3,
+          'high', 1.3,
+          'mild_anomaly', 0.7,
+          'elevated', 0.7,
           0
         ];
         return [
           'interpolate', ['linear'], ['zoom'],
-          4, ['+', 1.5 + casingOffset, tierBoost],
-          8, ['+', 2.8 + casingOffset, tierBoost],
-          12, ['+', 4.8 + casingOffset, tierBoost]
+          4, ['+', 1.2 + casingOffset, tierBoost],
+          8, ['+', 2.3 + casingOffset, tierBoost],
+          12, ['+', 3.8 + casingOffset, tierBoost]
         ];
       }
 
@@ -1329,6 +1342,29 @@ async function initApp() {
             0.55,
             0.8
           ]
+        }
+      });
+
+      // On-map dashed pattern second cue for "Slightly above normal" / "Next 31.9%"
+      map.addLayer({
+        id: 'rail-lines-mild-dash',
+        type: 'line',
+        source: 'rail-source',
+        filter: ['==', ['get', activeProp], activeProp === 'forecast_tier' ? 'mild_anomaly' : 'elevated'],
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'butt'
+        },
+        paint: {
+          'line-color': '#fef3c7',
+          'line-dasharray': [1.6, 2.4],
+          'line-width': [
+            'interpolate', ['linear'], ['zoom'],
+            4, 1.1,
+            8, 1.8,
+            12, 2.8
+          ],
+          'line-opacity': 0.88
         }
       });
 

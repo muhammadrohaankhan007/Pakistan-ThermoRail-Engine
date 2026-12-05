@@ -155,7 +155,7 @@
         <section class="dash-panel">
           <div class="dash-panel-header">
             <h2 class="dash-panel-title" data-i18n="localGovTitle">Local Governance, Audit &amp; Backups</h2>
-            <span id="dash-ops-mini-status" class="ops-status-pill offline">Local backend not running</span>
+            <span id="dash-ops-mini-status" class="ops-status-pill offline" data-i18n="localDbOffline">Local backend not running</span>
           </div>
           <p class="ops-sub" id="dash-ops-desc" data-i18n="localGovDesc">
             Local SQLite backend (backend/server.py, local deployment only) tracks Admin-provisioned accounts, security audit trails, authorized user activity, endpoint reachability probes, and SHA-256 verified backup snapshots.
@@ -165,8 +165,8 @@
             <button type="button" class="ops-mini-btn" id="quick-open-activity" data-i18n="openActivityLog">Authorized Activity Log</button>
             <button type="button" class="ops-mini-btn" id="quick-open-uptime" data-i18n="openProbesBackups">Probes &amp; Backups</button>
           </div>
-          <div class="ops-sub" style="margin-top: 4px;">
-            <strong>Operational Disclaimers:</strong> Advisory prototype. Statistical Z-scores reflect deviations relative to 1991–2020 ERA5 normal, not track-failure thresholds; T<sub>rail</sub> is a modeled steel-surface estimate (formula not sourced) and not an in-situ track thermometer.
+          <div class="ops-sub" style="margin-top: 4px;" data-i18n="opDisclaimerFull">
+            Operational Disclaimers: Advisory prototype. Statistical Z-scores reflect deviations relative to 1991–2020 ERA5 normal, not track-failure thresholds; T_rail is a modeled steel-surface estimate (formula not sourced) and not an in-situ track thermometer.
           </div>
         </section>
       </div>

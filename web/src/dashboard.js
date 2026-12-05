@@ -396,6 +396,10 @@ function applyLanguage(lang) {
   if (rawForecastData?.metadata?.generated_at) {
     updateTimestampAndStaleness(rawForecastData.metadata.generated_at);
   }
+  const mini = document.getElementById('dash-ops-mini-status');
+  if (mini) {
+    mini.textContent = mini.classList.contains('online') ? t('localDbConnected') : t('localDbOffline');
+  }
   renderDashboardPage();
 }
 
@@ -404,7 +408,7 @@ async function checkOpsHealth() {
   const desc = document.getElementById('dash-ops-desc');
   if (!isLocalBackendPossible()) {
     if (mini) {
-      mini.textContent = 'Local backend not running';
+      mini.textContent = t('localDbOffline');
       mini.className = 'ops-status-pill offline';
     }
     if (desc) desc.textContent = t('opsLocalOnly');
@@ -416,12 +420,12 @@ async function checkOpsHealth() {
     if (!r.ok) throw new Error('offline');
     await r.json();
     if (mini) {
-      mini.textContent = 'Local SQLite Connected';
+      mini.textContent = t('localDbConnected');
       mini.className = 'ops-status-pill online';
     }
   } catch {
     if (mini) {
-      mini.textContent = 'Local backend not running';
+      mini.textContent = t('localDbOffline');
       mini.className = 'ops-status-pill offline';
     }
     if (desc) desc.textContent = t('opsLocalOnly');
@@ -443,7 +447,7 @@ async function bootDashboard() {
 
   try {
     const [gjResp, fcResp] = await Promise.all([
-      fetch(`${import.meta.env.BASE_URL}data/pk_rail_heat_v2.geojson`),
+      fetch(`${import.meta.env.BASE_URL}data/pk_rail_heat_v2_public.geojson`),
       fetch(`${import.meta.env.BASE_URL}data/forecast.json`, { cache: 'no-store' }),
     ]);
     if (!gjResp.ok) throw new Error(`GeoJSON HTTP ${gjResp.status}`);
