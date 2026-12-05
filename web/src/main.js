@@ -48,25 +48,29 @@ const TIER_META = {
   strong_anomaly: {
     label: 'Well above normal',
     short: 'Well above normal',
-    color: '#ef4444',
+    color: '#991b1b',
+    cueClass: 'cue-heavy',
     code: 1
   },
   elevated_anomaly: {
     label: 'Above normal',
     short: 'Above normal',
-    color: '#f97316',
+    color: '#c2410c',
+    cueClass: 'cue-medium',
     code: 2
   },
   mild_anomaly: {
     label: 'Slightly above normal',
     short: 'Slightly above normal',
-    color: '#eab308',
+    color: '#d97706',
+    cueClass: 'cue-dashed',
     code: 3
   },
   near_normal: {
     label: 'Near normal',
     short: 'Near normal',
-    color: '#64748b',
+    color: '#475569',
+    cueClass: 'cue-thin',
     code: 4
   },
 
@@ -75,24 +79,28 @@ const TIER_META = {
     label: 'Modeled estimate',
     short: 'Modeled',
     color: '#991b1b',
+    cueClass: 'cue-heavy',
     code: 1
   },
   high_cwr_stress: {
     label: 'Modeled estimate',
     short: 'Modeled',
-    color: '#ea580c',
+    color: '#c2410c',
+    cueClass: 'cue-medium',
     code: 2
   },
   watch_cwr: {
     label: 'Modeled estimate',
     short: 'Modeled',
     color: '#d97706',
+    cueClass: 'cue-dashed',
     code: 3
   },
   normal_thermal: {
     label: 'Modeled estimate',
     short: 'Modeled',
-    color: '#64748b',
+    color: '#475569',
+    cueClass: 'cue-thin',
     code: 4
   },
 
@@ -100,44 +108,48 @@ const TIER_META = {
   extreme: {
     label: 'Highest share',
     short: 'Highest share',
-    color: '#ef4444',
+    color: '#991b1b',
+    cueClass: 'cue-heavy',
     code: 1
   },
   high: {
     label: 'Next share',
     short: 'Next share',
-    color: '#f97316',
+    color: '#c2410c',
+    cueClass: 'cue-medium',
     code: 2
   },
   elevated: {
     label: 'Next share',
     short: 'Next share',
-    color: '#eab308',
+    color: '#d97706',
+    cueClass: 'cue-dashed',
     code: 3
   },
   moderate: {
     label: 'Lower share',
     short: 'Lower share',
-    color: '#64748b',
+    color: '#475569',
+    cueClass: 'cue-thin',
     code: 4
   }
 };
 
 const TIER_COLORS = {
-  strong_anomaly: '#ef4444',
-  elevated_anomaly: '#f97316',
-  mild_anomaly: '#eab308',
-  near_normal: '#64748b',
+  strong_anomaly: '#991b1b',
+  elevated_anomaly: '#c2410c',
+  mild_anomaly: '#d97706',
+  near_normal: '#475569',
 
-  critical_cwr_stress: '#ef4444',
-  high_cwr_stress: '#f97316',
-  watch_cwr: '#eab308',
-  normal_thermal: '#64748b',
+  critical_cwr_stress: '#991b1b',
+  high_cwr_stress: '#c2410c',
+  watch_cwr: '#d97706',
+  normal_thermal: '#475569',
 
-  extreme: '#ef4444',
-  high: '#f97316',
-  elevated: '#eab308',
-  moderate: '#64748b'
+  extreme: '#991b1b',
+  high: '#c2410c',
+  elevated: '#d97706',
+  moderate: '#475569'
 };
 
 const MODE_NAMES = {
@@ -323,13 +335,13 @@ function renderFilterControls(onFilterChange) {
       ? `Current network range: ${minT.toFixed(1)}°C – ${maxT.toFixed(1)}°C`
       : 'Continuous modeled steel temperature scale';
     container.innerHTML = `
-      <div style="padding: 6px 2px;">
-        <div style="height: 12px; border-radius: 3px; background: linear-gradient(90deg, #64748b 0%, #d97706 33%, #ea580c 67%, #991b1b 100%); border: 1px solid #cbd5e1;"></div>
-        <div style="display: flex; justify-content: space-between; font-size: 11px; color: #475569; margin-top: 4px;">
+      <div class="continuous-legend-box">
+        <div class="continuous-ramp-bar"></div>
+        <div class="continuous-ramp-ticks" dir="ltr">
           <span>25°C</span><span>40°C</span><span>55°C</span><span>70°C</span>
         </div>
-        <div style="font-size: 11px; color: #334155; margin-top: 6px;">${escapeHtml(rangeStr)}</div>
-        <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Modeled estimate (formula not sourced); no cut-off thresholds.</div>
+        <div class="continuous-ramp-range" dir="ltr">${escapeHtml(rangeStr)}</div>
+        <div class="continuous-ramp-note"><strong>${escapeHtml(t('railTempScaleNote'))}</strong> ${escapeHtml(t('railTempExpTag'))}.</div>
       </div>
     `;
     return;
@@ -338,7 +350,7 @@ function renderFilterControls(onFilterChange) {
   const currentTiers = getActiveTierList();
 
   for (const tier of currentTiers) {
-    const meta = TIER_META[tier] || { label: tier, color: '#64748b' };
+    const meta = TIER_META[tier] || { label: tier, color: '#475569', cueClass: 'cue-thin' };
     const km = totalsByMode[activeProp][tier] || 0;
     const totalKm = totalsByMode[activeProp].total || 1;
     const pct = ((km / totalKm) * 100).toFixed(1);
@@ -357,15 +369,17 @@ function renderFilterControls(onFilterChange) {
     });
 
     const swatch = document.createElement('span');
-    swatch.className = 'color-swatch';
-    swatch.style.backgroundColor = meta.color;
+    swatch.className = `line-cue-swatch ${meta.cueClass || 'cue-thin'}`;
+    swatch.style.setProperty('--cue-color', meta.color);
+    swatch.setAttribute('aria-hidden', 'true');
 
     const label = document.createElement('span');
     label.className = 'filter-label';
     label.textContent = tTier(tier, activeProp);
 
     const count = document.createElement('span');
-    count.className = 'filter-count';
+    count.className = 'filter-count ltr-num';
+    count.setAttribute('dir', 'ltr');
     count.textContent = `${km.toFixed(1)} km (${pct}%)`;
 
     item.appendChild(checkbox);
@@ -582,18 +596,85 @@ const BROKEN_SHIELD_LAYERS = new Set([
   'highway-shield-us-interstate',
   'road_shield_us',
 ]);
+const BASEMAP_LABEL_LAYER_IDS = [
+  'label_country_1',
+  'label_country_2',
+  'label_country_3',
+  'label_state',
+  'label_city_capital',
+  'label_city',
+  'label_town',
+  'label_village',
+  'label_other',
+  'water_name_point_label',
+  'water_name_line_label',
+  'waterway_line_label',
+  'airport',
+  'highway-name-major',
+  'highway-name-minor',
+  'highway-name-path',
+];
+
+function getBasemapTextField(lang) {
+  if (lang === 'ur') {
+    return ['coalesce', ['get', 'name:ur'], ['get', 'name:nonlatin'], ['get', 'name']];
+  }
+  return ['coalesce', ['get', 'name:en'], ['get', 'name:latin'], ['get', 'name']];
+}
+
+function applyBasemapLanguage(mapInstance, lang) {
+  if (!mapInstance || !mapInstance.isStyleLoaded()) return;
+  const expr = getBasemapTextField(lang);
+  for (const id of BASEMAP_LABEL_LAYER_IDS) {
+    if (mapInstance.getLayer(id)) {
+      mapInstance.setLayoutProperty(id, 'text-field', expr);
+    }
+  }
+}
 
 /**
- * Fetches OpenFreeMap Positron style JSON and removes the 3 highway-shield layers
- * whose null numeric filter expressions trigger MapLibre v5 console warnings.
+ * Fetches OpenFreeMap Positron style JSON, removes broken highway-shield layers,
+ * desaturates basemap surfaces, enforces single-script labels per active language,
+ * and raises minzoom on towns/villages/states so national zoom shows city-level labels only.
  */
-async function loadSanitizedBasemapStyle() {
+async function loadSanitizedBasemapStyle(lang = 'en') {
   try {
     const resp = await fetch(BASEMAP_STYLE_URL);
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const styleJson = await resp.json();
+    const textFieldExpr = getBasemapTextField(lang);
+    const labelSet = new Set(BASEMAP_LABEL_LAYER_IDS);
+
     if (Array.isArray(styleJson.layers)) {
-      styleJson.layers = styleJson.layers.filter((layer) => !BROKEN_SHIELD_LAYERS.has(layer.id));
+      styleJson.layers = styleJson.layers
+        .filter((layer) => !BROKEN_SHIELD_LAYERS.has(layer.id))
+        .map((layer) => {
+          const next = { ...layer };
+          // Desaturate land/water/park backgrounds for crisp rail corridor contrast
+          if (next.id === 'background' && next.paint) {
+            next.paint = { ...next.paint, 'background-color': '#f3f5f8' };
+          } else if (next.id === 'water' && next.paint) {
+            next.paint = { ...next.paint, 'fill-color': '#dfe7ef' };
+          } else if ((next.id === 'park' || next.id === 'landcover_wood' || next.id === 'landcover_grass') && next.paint) {
+            next.paint = { ...next.paint, 'fill-color': '#eceff3', 'fill-opacity': 0.55 };
+          }
+
+          // Enforce single script per language mode + city-only labels at national zoom
+          if (labelSet.has(next.id)) {
+            next.layout = { ...(next.layout || {}), 'text-field': textFieldExpr };
+            next.paint = {
+              ...(next.paint || {}),
+              'text-color': next.id.startsWith('label_country') ? '#334155' : '#475569',
+              'text-halo-color': '#f8fafc',
+              'text-halo-width': 1.5,
+            };
+            if (next.id === 'label_town') next.minzoom = 9;
+            else if (next.id === 'label_village' || next.id === 'label_other') next.minzoom = 10;
+            else if (next.id === 'label_state') next.minzoom = 7.5;
+            else if (next.id === 'water_name_point_label' || next.id === 'water_name_line_label') next.minzoom = 8;
+          }
+          return next;
+        });
     }
     return styleJson;
   } catch {
@@ -633,8 +714,8 @@ async function initApp() {
     b.classList.toggle('active', b.dataset.prop === activeProp);
   });
 
-  // OpenFreeMap Positron vector basemap (sanitized before MapLibre style validation)
-  const basemapStyle = await loadSanitizedBasemapStyle();
+  // OpenFreeMap Positron vector basemap (sanitized, desaturated, single-script labels)
+  const basemapStyle = await loadSanitizedBasemapStyle(activeLang);
   const map = new Map({
     container: 'map',
     style: basemapStyle,
@@ -659,11 +740,12 @@ async function initApp() {
       // Handle Simulation mode if active
       if (isDemoMode) {
         applySyntheticHotSpell(geojsonData);
+        document.body.classList.add('sim-active');
         const demoBadge = document.getElementById('demo-badge');
         const demoBtn = document.getElementById('demo-toggle-btn');
         if (demoBadge) {
           demoBadge.textContent = t('simBannerText');
-          demoBadge.style.display = 'block';
+          demoBadge.style.display = 'flex';
         }
         if (demoBtn) {
           demoBtn.classList.add('active');
@@ -749,12 +831,17 @@ async function initApp() {
         }
       }
 
-      const statusEl = document.getElementById('status-line');
-      if (statusEl) {
-        const totalCells = forecastData.metadata?.total_cells || Object.keys(forecastData.cells || {}).length || 787;
-        const fallbackCount = forecastData.metadata?.engine_counts?.fallback ?? 0;
-        statusEl.textContent = `All-Pakistan 1991–2020 ERA5: ${totalCells - fallbackCount}/${totalCells} cells • ${geojsonData.features.length.toLocaleString()} segments`;
+      function updateCoverageStatusLine() {
+        const statusEl = document.getElementById('status-line');
+        if (!statusEl || !rawForecastData) return;
+        const totalCells = rawForecastData.metadata?.total_cells || Object.keys(rawForecastData.cells || {}).length || 787;
+        const fallbackCount = rawForecastData.metadata?.engine_counts?.fallback ?? 0;
+        const covered = totalCells - fallbackCount;
+        statusEl.textContent = activeLang === 'ur'
+          ? `${totalCells} میں سے ${covered} سیلز`
+          : `${covered} of ${totalCells} cells`;
       }
+      updateCoverageStatusLine();
 
       // 5. Layer Filter Updates
       function updateLayerFilter() {
@@ -772,6 +859,9 @@ async function initApp() {
           }
         }
 
+        if (map.getLayer('rail-lines-casing')) {
+          map.setFilter('rail-lines-casing', filterExp);
+        }
         if (map.getLayer('rail-lines-solid')) {
           map.setFilter('rail-lines-solid', filterExp);
         }
@@ -780,7 +870,7 @@ async function initApp() {
         }
       }
 
-      // 6. Layer Color Updates (Continuous ramp for modeled T_rail, banded match for forecast/historical)
+      // 6. Layer Color & Tier-Width Updates (Continuous ramp for modeled T_rail; colour + width hierarchy for forecast/historical)
       function buildTierColorExpression(propName) {
         if (propName === 'rail_stress_tier') {
           return [
@@ -790,12 +880,12 @@ async function initApp() {
               'interpolate',
               ['linear'],
               ['coalesce', ['to-number', ['get', 'peak_rail_temp_c']], 25],
-              25, '#64748b',
+              25, '#475569',
               40, '#d97706',
-              55, '#ea580c',
+              55, '#c2410c',
               70, '#991b1b'
             ],
-            '#64748b'
+            '#475569'
           ];
         }
         return [
@@ -810,33 +900,100 @@ async function initApp() {
           'high', TIER_COLORS.high,
           'elevated', TIER_COLORS.elevated,
           'moderate', TIER_COLORS.moderate,
-          '#64748b'
+          '#475569'
+        ];
+      }
+
+      function buildTierWidthExpression(propName, casingOffset = 0) {
+        if (propName === 'rail_stress_tier') {
+          return [
+            'interpolate', ['linear'], ['zoom'],
+            4, 1.8 + casingOffset,
+            8, 3.2 + casingOffset,
+            12, 5.4 + casingOffset
+          ];
+        }
+        const tierBoost = [
+          'match', ['get', propName],
+          'strong_anomaly', 1.5,
+          'extreme', 1.5,
+          'elevated_anomaly', 0.9,
+          'high', 0.9,
+          'mild_anomaly', 0.4,
+          'elevated', 0.4,
+          0
+        ];
+        return [
+          'interpolate', ['linear'], ['zoom'],
+          4, ['+', 1.5 + casingOffset, tierBoost],
+          8, ['+', 2.8 + casingOffset, tierBoost],
+          12, ['+', 4.8 + casingOffset, tierBoost]
         ];
       }
 
       function updateLayerColor() {
         const colorExp = buildTierColorExpression(activeProp);
+        const widthExp = buildTierWidthExpression(activeProp, 0);
+        const casingWidthExp = buildTierWidthExpression(activeProp, 2.4);
 
+        if (map.getLayer('rail-lines-casing')) {
+          map.setPaintProperty('rail-lines-casing', 'line-width', casingWidthExp);
+        }
         if (map.getLayer('rail-lines-solid')) {
           map.setPaintProperty('rail-lines-solid', 'line-color', colorExp);
+          map.setPaintProperty('rail-lines-solid', 'line-width', widthExp);
         }
         if (map.getLayer('rail-lines-dashed')) {
           map.setPaintProperty('rail-lines-dashed', 'line-color', colorExp);
+          map.setPaintProperty('rail-lines-dashed', 'line-width', widthExp);
         }
       }
 
-      // Sidebar Collapse / Expand Controls (Mobile & Narrow Viewports)
+      // Sidebar Collapse / Expand Controls (collapsed by default on mobile <= 768px so map is visible on load)
       const sidebarEl = document.getElementById('sidebar');
       const collapseBtn = document.getElementById('sidebar-collapse-btn');
       const expandBtn = document.getElementById('sidebar-expand-btn');
       if (sidebarEl && collapseBtn && expandBtn) {
+        if (window.innerWidth <= 768) {
+          sidebarEl.classList.add('collapsed');
+          expandBtn.style.display = 'inline-flex';
+        }
         collapseBtn.addEventListener('click', () => {
           sidebarEl.classList.add('collapsed');
-          expandBtn.style.display = 'block';
+          expandBtn.style.display = 'inline-flex';
         });
         expandBtn.addEventListener('click', () => {
           sidebarEl.classList.remove('collapsed');
           expandBtn.style.display = 'none';
+        });
+      }
+
+      // Mobile Topbar Secondary Controls Menu
+      const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+      const topbarControls = document.getElementById('topbar-controls');
+      if (mobileMenuBtn && topbarControls) {
+        mobileMenuBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const isOpen = topbarControls.classList.toggle('open');
+          mobileMenuBtn.setAttribute('aria-expanded', String(isOpen));
+        });
+        document.addEventListener('click', (e) => {
+          if (topbarControls.classList.contains('open') && !topbarControls.contains(e.target) && e.target !== mobileMenuBtn) {
+            topbarControls.classList.remove('open');
+            mobileMenuBtn.setAttribute('aria-expanded', 'false');
+          }
+        });
+      }
+
+      // About the Method Dialog
+      const aboutBtn = document.getElementById('about-method-btn');
+      const aboutModal = document.getElementById('about-method-modal');
+      const aboutCloseBtn = document.getElementById('about-method-close-btn');
+      if (aboutBtn && aboutModal) {
+        aboutBtn.addEventListener('click', () => { aboutModal.style.display = 'flex'; });
+        aboutCloseBtn?.addEventListener('click', () => { aboutModal.style.display = 'none'; });
+        aboutModal.addEventListener('click', (e) => {
+          if (e.target === aboutModal) aboutModal.style.display = 'none';
         });
       }
 
@@ -905,11 +1062,16 @@ async function initApp() {
           setStoredDemo(isDemoMode);
           if (isDemoMode) {
             applySyntheticHotSpell(geojsonData);
-            if (demoBadge) demoBadge.style.display = 'block';
+            document.body.classList.add('sim-active');
+            if (demoBadge) {
+              demoBadge.textContent = t('simBannerText');
+              demoBadge.style.display = 'flex';
+            }
             demoBtn.classList.add('active');
             demoBtn.textContent = t('exitDemo');
           } else {
             restoreRealForecast(geojsonData, rawForecastData);
+            document.body.classList.remove('sim-active');
             if (demoBadge) demoBadge.style.display = 'none';
             demoBtn.classList.remove('active');
             demoBtn.textContent = t('demoHot');
@@ -969,6 +1131,44 @@ async function initApp() {
         }
       });
 
+      // Thin light casing underneath rail lines for crisp contrast against basemap
+      map.addLayer({
+        id: 'rail-lines-casing',
+        type: 'line',
+        source: 'rail-source',
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round'
+        },
+        paint: {
+          'line-color': '#ffffff',
+          'line-width': buildTierWidthExpression(activeProp, 2.4),
+          'line-opacity': 0.92
+        }
+      });
+
+      // Hover state halo layer (updated on mousemove over rail segments)
+      map.addLayer({
+        id: 'rail-lines-hover',
+        type: 'line',
+        source: 'rail-source',
+        filter: ['==', ['get', 'osm_id'], -1],
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round'
+        },
+        paint: {
+          'line-color': '#0f172a',
+          'line-width': [
+            'interpolate', ['linear'], ['zoom'],
+            4, 5.5,
+            8, 8.0,
+            12, 11.5
+          ],
+          'line-opacity': 0.85
+        }
+      });
+
       // Highlight layer for whole OSM way - underneath rail-lines
       map.addLayer({
         id: 'way-highlight',
@@ -980,20 +1180,20 @@ async function initApp() {
           'line-cap': 'round'
         },
         paint: {
-          'line-color': '#00e5ff',
+          'line-color': '#0284c7',
           'line-width': [
             'interpolate',
             ['linear'],
             ['zoom'],
-            4, 3.8,
-            8, 6.5,
-            12, 9.5
+            4, 5.2,
+            8, 8.0,
+            12, 11.5
           ],
-          'line-opacity': 0.85
+          'line-opacity': 0.9
         }
       });
 
-      // Solid Rail Lines: Punjab Grid Z-Score Engine
+      // Solid Rail Lines: Tier-colored + tier-width hierarchy
       map.addLayer({
         id: 'rail-lines-solid',
         type: 'line',
@@ -1005,26 +1205,19 @@ async function initApp() {
         },
         paint: {
           'line-color': buildTierColorExpression(activeProp),
-          'line-width': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            4, 1.5,
-            8, 2.8,
-            12, 5.0
-          ],
+          'line-width': buildTierWidthExpression(activeProp, 0),
           'line-opacity': [
             'case',
             ['all', ['==', ['get', 'confidence'], 'high'], ['==', ['get', 'usage'], 'main']],
-            0.95,
+            0.96,
             ['==', ['get', 'confidence'], 'low'],
-            0.35,
-            0.65
+            0.55,
+            0.8
           ]
         }
       });
 
-      // Dashed Rail Lines: National Summer Record Fallback Engine
+      // Dashed Rail Lines: Fallback Engine
       map.addLayer({
         id: 'rail-lines-dashed',
         type: 'line',
@@ -1037,21 +1230,14 @@ async function initApp() {
         paint: {
           'line-dasharray': [4, 2],
           'line-color': buildTierColorExpression(activeProp),
-          'line-width': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            4, 1.5,
-            8, 2.8,
-            12, 5.0
-          ],
+          'line-width': buildTierWidthExpression(activeProp, 0),
           'line-opacity': [
             'case',
             ['all', ['==', ['get', 'confidence'], 'high'], ['==', ['get', 'usage'], 'main']],
-            0.95,
+            0.96,
             ['==', ['get', 'confidence'], 'low'],
-            0.35,
-            0.65
+            0.55,
+            0.8
           ]
         }
       });
@@ -1072,9 +1258,9 @@ async function initApp() {
             'interpolate',
             ['linear'],
             ['zoom'],
-            4, 2.8,
-            8, 4.8,
-            12, 7.5
+            4, 3.0,
+            8, 5.0,
+            12, 7.8
           ],
           'line-opacity': 1.0
         }
@@ -1082,13 +1268,22 @@ async function initApp() {
 
       updateLayerFilter();
 
-      // Hover cursor
+      // Clear Hover Cursor & Segment Hover Highlight
       ['rail-lines-solid', 'rail-lines-dashed'].forEach(layerId => {
-        map.on('mouseenter', layerId, () => {
+        map.on('mousemove', layerId, (e) => {
           map.getCanvas().style.cursor = 'pointer';
+          if (e.features && e.features.length) {
+            const fp = e.features[0].properties;
+            map.setFilter('rail-lines-hover', [
+              'all',
+              ['==', ['get', 'osm_id'], fp.osm_id],
+              ['==', ['get', 'piece'], fp.piece]
+            ]);
+          }
         });
         map.on('mouseleave', layerId, () => {
           map.getCanvas().style.cursor = '';
+          map.setFilter('rail-lines-hover', ['==', ['get', 'osm_id'], -1]);
         });
       });
 
@@ -1672,7 +1867,7 @@ async function initApp() {
         setTxt('.header-tag', 'headerTag');
         setTxt('#demo-badge', 'simBannerText');
         setTxt('#btn-forecast', 'modeForecast');
-        setTxt('#btn-rail-temp', 'modeRailTemp');
+        setTxt('#btn-rail-temp-label', 'modeRailTemp');
         setTxt('#btn-combined', 'modeCombined');
         setTxt('#btn-air', 'modeAir');
         setTxt('#btn-soil', 'modeSoil');
@@ -1715,6 +1910,8 @@ async function initApp() {
         renderFilterControls(updateLayerFilter);
         renderSummary();
         renderDashboard();
+        applyBasemapLanguage(map, activeLang);
+        updateCoverageStatusLine();
         if (rawForecastData?.metadata?.generated_at) {
           updateForecastTimestampAndStaleness(rawForecastData.metadata.generated_at);
         }

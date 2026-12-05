@@ -291,11 +291,11 @@ function renderDashboardPage() {
       const maxT = validTemps.length ? `${validTemps[validTemps.length - 1].toFixed(1)}°C` : '—';
       summaryEl.innerHTML = `
         <div style="margin-bottom: 10px;">
-          <div style="height: 12px; border-radius: 3px; background: linear-gradient(90deg, #64748b 0%, #d97706 33%, #ea580c 67%, #991b1b 100%); border: 1px solid #cbd5e1;"></div>
-          <div style="display: flex; justify-content: space-between; font-size: 11px; color: #475569; margin-top: 4px;">
+          <div style="height: 12px; border-radius: 3px; background: linear-gradient(90deg, #475569 0%, #d97706 33%, #c2410c 67%, #991b1b 100%); border: 1px solid #cbd5e1;"></div>
+          <div style="display: flex; justify-content: space-between; font-size: 12px; color: #334155; margin-top: 4px;" dir="ltr">
             <span>25°C</span><span>40°C</span><span>55°C</span><span>70°C (modeled)</span>
           </div>
-          <p class="ops-sub" style="margin-top: 6px;">Continuous modeled rail steel temperature ramp (no cut-off thresholds; formula not sourced).</p>
+          <p class="ops-sub" style="margin-top: 6px;"><strong>${escapeHtml(t('railTempScaleNote'))}</strong> ${escapeHtml(t('railTempExpTag'))}.</p>
         </div>
         <table class="data-table">
           <thead><tr><th>Modeled T<sub>rail</sub> Statistic</th><th class="col-num">Value</th></tr></thead>
@@ -471,6 +471,23 @@ async function bootDashboard() {
   document.getElementById('lang-toggle-btn')?.addEventListener('click', () => {
     applyLanguage(activeLang === 'en' ? 'ur' : 'en');
   });
+
+  // Mobile Topbar Secondary Controls Menu
+  const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+  const topbarControls = document.getElementById('topbar-controls');
+  if (mobileMenuBtn && topbarControls) {
+    mobileMenuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isOpen = topbarControls.classList.toggle('open');
+      mobileMenuBtn.setAttribute('aria-expanded', String(isOpen));
+    });
+    document.addEventListener('click', (e) => {
+      if (topbarControls.classList.contains('open') && !topbarControls.contains(e.target) && e.target !== mobileMenuBtn) {
+        topbarControls.classList.remove('open');
+        mobileMenuBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
 
   // Quick-open Governance Console tabs
   const openOpsTab = (tab) => {
