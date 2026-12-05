@@ -94,7 +94,7 @@
           <span class="kpi-sub" id="kpi-high-sub">0.0 km</span>
         </div>
         <div class="dash-kpi-card kpi-peak">
-          <span class="kpi-label" id="kpi-peak-label">Peak Z-score (modeled)</span>
+          <span class="kpi-label" id="kpi-peak-label">Largest departure from local normal (ungated)</span>
           <span class="kpi-value" id="kpi-peak-val">—</span>
           <span class="kpi-sub" id="kpi-peak-sub">787 cells</span>
         </div>
@@ -104,6 +104,10 @@
           <span class="kpi-sub" id="kpi-uptime-sub" data-i18n="dataCoverageSub">cells have ERA5 baseline (0 fallback)</span>
         </div>
       </section>
+
+      <p id="dash-seasonal-gate-note" class="ops-sub" style="margin: -4px 0 4px;" data-i18n="seasonalGateNote">
+        Bands are only assigned when the forecast is also near the local May–June high range; off-season departures are not banded.
+      </p>
 
       <!-- Full-Width Top 5 / Top 10 Relative Departure Ranking Table -->
       <section class="dash-panel">

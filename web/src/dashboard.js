@@ -284,6 +284,9 @@ function renderDashboardPage() {
   }
   setTxt('active-mode-label', MODE_NAMES[activeProp] || activeProp);
 
+  const gateNote = document.getElementById('dash-seasonal-gate-note');
+  if (gateNote) gateNote.style.display = activeProp === 'forecast_tier' ? 'block' : 'none';
+
   const fallbackNote = document.getElementById('dash-cool-fallback-note');
   if (fallbackNote) {
     fallbackNote.style.display = activeProp !== 'rail_stress_tier' && critCells + highCells === 0 ? 'block' : 'none';

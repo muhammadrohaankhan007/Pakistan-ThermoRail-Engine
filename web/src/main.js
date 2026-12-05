@@ -343,6 +343,10 @@ function renderFilterControls(onFilterChange) {
   if (subEl) {
     subEl.style.display = activeProp === 'rail_stress_tier' ? 'none' : '';
   }
+  const mapGateNote = document.getElementById('map-seasonal-gate-note');
+  if (mapGateNote) {
+    mapGateNote.style.display = activeProp === 'forecast_tier' ? 'block' : 'none';
+  }
 
   container.innerHTML = '';
 
