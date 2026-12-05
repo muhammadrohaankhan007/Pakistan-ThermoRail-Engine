@@ -153,6 +153,7 @@ Added an independent steady-state solar + wind energy-balance rail steel tempera
 - **Formulation:** $T_{\text{rail}} = T_{\text{air,max}} + \text{clip}\!\left(\frac{f_{\text{geom}} \cdot \alpha \cdot I_{\text{peak}}}{h_c(v_{\text{eff}}) + h_r},\; 0,\; 22\right)$ with $\alpha = 0.80$, $f_{\text{geom}} = 0.42$, $h_r = 6.0\;\text{W/(m}^2\cdot\text{K)}$, $T_{\text{neutral}} = 40.0^\circ\text{C}$.
 - **CWR Stress Proxy Bands:** `normal_thermal` ($<50^\circ\text{C}$), `watch_cwr` ($\ge 50^\circ\text{C}$), `high_cwr_stress` ($\ge 58^\circ\text{C}$), `critical_cwr_stress` ($\ge 65^\circ\text{C}$).
 - **Disclaimer:** Modeled steel surface proxy assuming dark oxidized steel on unshaded ballast; not a substitute for in-situ trackside rail thermometers or local destressing records.
+- **UI & Sourcing Update Note (ui-v2):** The $40.0^\circ\text{C}$ neutral reference and the $50/58/65^\circ\text{C}$ (`watch_cwr`, `high_cwr_stress`, `critical_cwr_stress`) cut-offs — as well as the steady-state $T_{\text{rail}}$ formula parameters — are not backed by a cited Pakistan Railways standard in this repository. They are no longer used in the front-end UI, which now labels the $T_{\text{rail}}$ lens as experimental (`formula not sourced`) and renders modeled temperatures on a continuous colour scale without named or numeric cut-off thresholds. The daily forecast pipeline (`scripts/fetch_hybrid_forecast.py`) remains unchanged pending a separate pipeline branch.
 
 ---
 
