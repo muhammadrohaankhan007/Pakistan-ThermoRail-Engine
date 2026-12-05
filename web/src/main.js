@@ -131,6 +131,58 @@ let activeProp = 'forecast_tier'; // Defaults to live 7-day forecast
 let isDemoMode = false;
 let rawGeojsonData = null;
 let rawForecastData = null;
+let dashboardRankLimit = 5;
+let is3DFocusActive = false;
+let preFocusCamera = null;
+let focusedFeature = null;
+
+/**
+ * Computes midpoint [lng, lat] of a GeoJSON LineString / MultiLineString feature.
+ */
+function getFeatureMidpoint(feat) {
+  if (!feat || !feat.geometry) return [69.34, 29.8];
+  const { type, coordinates } = feat.geometry;
+  if (type === 'LineString' && coordinates.length > 0) {
+    const mid = coordinates[Math.floor(coordinates.length / 2)];
+    return [Number(mid[0]), Number(mid[1])];
+  }
+  if (type === 'MultiLineString' && coordinates.length > 0 && coordinates[0].length > 0) {
+    const seg = coordinates[0];
+    const mid = seg[Math.floor(seg.length / 2)];
+    return [Number(mid[0]), Number(mid[1])];
+  }
+  const p = feat.properties || {};
+  return [Number(p.lon || p.cell_lon || 69.34), Number(p.lat || p.cell_lat || 29.8)];
+}
+
+/**
+ * Builds a geodesic circular Polygon around [lng, lat] for 3D fill-extrusion highlighting.
+ */
+function buildCirclePolygon(lng, lat, radiusKm = 1.4, steps = 28) {
+  const latRad = (lat * Math.PI) / 180;
+  const degLat = radiusKm / 111.32;
+  const degLon = radiusKm / (111.32 * Math.max(0.2, Math.cos(latRad)));
+  const ring = [];
+  for (let i = 0; i <= steps; i++) {
+    const theta = (i / steps) * 2 * Math.PI;
+    ring.push([lng + degLon * Math.cos(theta), lat + degLat * Math.sin(theta)]);
+  }
+  return { type: 'Polygon', coordinates: [ring] };
+}
+
+function get3DZoneHeightMeters(tier) {
+  if (tier === 'strong_anomaly' || tier === 'critical_cwr_stress' || tier === 'extreme') return 1800;
+  if (tier === 'elevated_anomaly' || tier === 'high_cwr_stress' || tier === 'high') return 1350;
+  if (tier === 'mild_anomaly' || tier === 'watch_cwr' || tier === 'elevated') return 950;
+  return 650;
+}
+
+function get3DZoneColor(tier) {
+  if (tier === 'strong_anomaly' || tier === 'critical_cwr_stress' || tier === 'extreme') return '#ef4444';
+  if (tier === 'elevated_anomaly' || tier === 'high_cwr_stress' || tier === 'high') return '#f97316';
+  if (tier === 'mild_anomaly' || tier === 'watch_cwr' || tier === 'elevated') return '#eab308';
+  return '#38bdf8';
+}
 
 const checkboxState = {
   strong_anomaly: true,
@@ -632,9 +684,20 @@ function initApp() {
         corridorSelect.addEventListener('change', (e) => {
           const bounds = CORRIDOR_BOUNDS[e.target.value];
           if (!bounds) return;
+          if (is3DFocusActive) {
+            if (currentPopup) {
+              const oldPopup = currentPopup;
+              currentPopup = null;
+              oldPopup.remove();
+            }
+            clear3DZoneExtrusion();
+            preFocusCamera = null;
+          }
           const isNarrow = window.innerWidth <= 640 || (sidebarEl && sidebarEl.classList.contains('collapsed'));
           map.fitBounds(bounds, {
             padding: { top: 40, bottom: 40, left: isNarrow ? 24 : 392, right: 40 },
+            pitch: 0,
+            bearing: 0,
             duration: 900
           });
         });
@@ -662,6 +725,10 @@ function initApp() {
           renderFilterControls(updateLayerFilter);
           renderSummary();
           updateAllClearBanner();
+          renderDashboard();
+          if (is3DFocusActive && focusedFeature) {
+            update3DZoneExtrusion(focusedFeature);
+          }
         });
       });
 
@@ -693,13 +760,47 @@ function initApp() {
           updateLayerFilter();
           updateLayerColor();
           updateAllClearBanner();
+          renderDashboard();
+          if (is3DFocusActive && focusedFeature) {
+            update3DZoneExtrusion(focusedFeature);
+          }
         });
       }
 
-      // 9. Add Map Source & Layers
+      // 9. Add Map Sources & Layers (including 3D Zone Extrusion)
       map.addSource('rail-source', {
         type: 'geojson',
         data: geojsonData
+      });
+
+      map.addSource('focus-zone-3d-source', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] }
+      });
+
+      // 3D Extruded Zone Volume around focused rail segment/cell
+      map.addLayer({
+        id: 'focus-zone-3d-extrusion',
+        type: 'fill-extrusion',
+        source: 'focus-zone-3d-source',
+        paint: {
+          'fill-extrusion-color': ['get', 'color'],
+          'fill-extrusion-height': ['get', 'height'],
+          'fill-extrusion-base': 0,
+          'fill-extrusion-opacity': 0.34
+        }
+      });
+
+      // Crisp ground outline ring for the 3D focused zone
+      map.addLayer({
+        id: 'focus-zone-3d-outline',
+        type: 'line',
+        source: 'focus-zone-3d-source',
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': 2.2,
+          'line-opacity': 0.92
+        }
       });
 
       // Highlight layer for whole OSM way - underneath rail-lines
@@ -827,10 +928,77 @@ function initApp() {
 
       let currentPopup = null;
 
-      // Click Handler for Track Inspection
-      function handleTrackClick(e) {
-        if (!e.features || !e.features.length) return;
-        const feature = e.features[0];
+      function update3DZoneExtrusion(feature) {
+        const p = feature.properties || {};
+        const defaultTier = activeProp === 'rail_stress_tier' ? 'normal_thermal' : (activeProp === 'forecast_tier' ? 'near_normal' : 'moderate');
+        const currentTier = p[activeProp] || defaultTier;
+        const [lng, lat] = getFeatureMidpoint(feature);
+        const zoneColor = get3DZoneColor(currentTier);
+        const zoneHeight = get3DZoneHeightMeters(currentTier);
+
+        const zoneSrc = map.getSource('focus-zone-3d-source');
+        if (zoneSrc) {
+          zoneSrc.setData({
+            type: 'FeatureCollection',
+            features: [
+              {
+                type: 'Feature',
+                properties: {
+                  cell_id: p.cell_id || '',
+                  color: zoneColor,
+                  height: zoneHeight
+                },
+                geometry: buildCirclePolygon(lng, lat, 1.45, 28)
+              }
+            ]
+          });
+        }
+
+        const hudEl = document.getElementById('zone-focus-hud');
+        const labelEl = document.getElementById('zone-focus-label');
+        if (hudEl && labelEl) {
+          const metricStr = activeProp === 'rail_stress_tier'
+            ? (p.peak_rail_temp_c != null ? `${Number(p.peak_rail_temp_c).toFixed(1)}°C T_rail` : 'T_rail')
+            : (p.forecast_z != null ? `${Number(p.forecast_z) >= 0 ? '+' : ''}${Number(p.forecast_z).toFixed(2)} σ` : 'ERA5');
+          const zoneTitle = p.name ? `${p.name} (${p.cell_id || ''})` : `Cell ${p.cell_id || ''}`;
+          labelEl.textContent = `${zoneTitle} • ${metricStr}`;
+          hudEl.style.display = 'inline-flex';
+        }
+      }
+
+      function clear3DZoneExtrusion() {
+        const zoneSrc = map.getSource('focus-zone-3d-source');
+        if (zoneSrc) {
+          zoneSrc.setData({ type: 'FeatureCollection', features: [] });
+        }
+        map.setFilter('way-highlight', ['==', ['get', 'osm_id'], -1]);
+        map.setFilter('piece-highlight', ['==', ['get', 'osm_id'], -1]);
+        const hudEl = document.getElementById('zone-focus-hud');
+        if (hudEl) hudEl.style.display = 'none';
+        is3DFocusActive = false;
+        focusedFeature = null;
+      }
+
+      function reset3DView() {
+        if (currentPopup) {
+          const oldPopup = currentPopup;
+          currentPopup = null;
+          oldPopup.remove();
+        }
+        clear3DZoneExtrusion();
+        const target = preFocusCamera || { center: [69.34, 29.8], zoom: 5.4 };
+        preFocusCamera = null;
+        map.easeTo({
+          center: target.center,
+          zoom: target.zoom,
+          pitch: 0,
+          bearing: 0,
+          duration: 850,
+          essential: true
+        });
+      }
+
+      function openSegmentPopup(feature, lngLat) {
         const p = feature.properties;
 
         if (currentPopup) {
@@ -946,7 +1114,7 @@ function initApp() {
         `;
 
         const popup = new Popup({ closeButton: true, maxWidth: '350px' })
-          .setLngLat(e.lngLat)
+          .setLngLat(lngLat)
           .setHTML(popupHtml)
           .addTo(map);
 
@@ -959,8 +1127,352 @@ function initApp() {
         });
       }
 
+      function focusZone3D(feature, { openPopup = true, lngLat = null, flyZoom = 11.2, closeDashOnMobile = false } = {}) {
+        if (!is3DFocusActive) {
+          const c = map.getCenter();
+          preFocusCamera = { center: [c.lng, c.lat], zoom: map.getZoom() };
+        }
+        is3DFocusActive = true;
+        focusedFeature = feature;
+        update3DZoneExtrusion(feature);
+
+        const mid = getFeatureMidpoint(feature);
+        const targetLngLat = lngLat || { lng: mid[0], lat: mid[1] };
+
+        if (closeDashOnMobile && window.innerWidth <= 640) {
+          const dashEl = document.getElementById('risk-dashboard');
+          const dashBtn = document.getElementById('dashboard-toggle-btn');
+          if (dashEl) dashEl.classList.add('collapsed');
+          if (dashBtn) {
+            dashBtn.classList.remove('active');
+            dashBtn.setAttribute('aria-expanded', 'false');
+          }
+        }
+
+        if (openPopup) {
+          openSegmentPopup(feature, targetLngLat);
+        } else {
+          const p = feature.properties;
+          map.setFilter('way-highlight', ['==', ['get', 'osm_id'], p.osm_id]);
+          map.setFilter('piece-highlight', [
+            'all',
+            ['==', ['get', 'osm_id'], p.osm_id],
+            ['==', ['get', 'piece'], p.piece]
+          ]);
+        }
+
+        map.flyTo({
+          center: [targetLngLat.lng, targetLngLat.lat],
+          zoom: Math.max(map.getZoom(), flyZoom),
+          pitch: 56,
+          bearing: -18,
+          duration: 900,
+          essential: true
+        });
+      }
+
+      // Click Handler for Track Inspection (triggers 3D zone highlight + close-zoom pitch)
+      function handleTrackClick(e) {
+        if (!e.features || !e.features.length) return;
+        const feature = e.features[0];
+        focusZone3D(feature, {
+          openPopup: true,
+          lngLat: e.lngLat,
+          flyZoom: Math.max(map.getZoom(), 9.8),
+          closeDashOnMobile: false
+        });
+      }
+
       map.on('click', 'rail-lines-solid', handleTrackClick);
       map.on('click', 'rail-lines-dashed', handleTrackClick);
+
+      // Reset 3D View button
+      const reset3dBtn = document.getElementById('reset-3d-btn');
+      if (reset3dBtn) {
+        reset3dBtn.addEventListener('click', reset3DView);
+      }
+
+      // =========================================================================
+      // 10. Live-Synced Operational Risk Dashboard & Top 5 / Top 10 Ranking
+      // =========================================================================
+      function renderDashboard() {
+        const listEl = document.getElementById('dash-ranking-list');
+        if (!listEl || !rawGeojsonData) return;
+
+        // Aggregate by cell_id so each ranked row represents a distinct monitored rail zone
+        const cellMap = new globalThis.Map();
+        for (const feat of rawGeojsonData.features) {
+          const p = feat.properties;
+          const cid = p.cell_id || `way_${p.osm_id}`;
+          const km = Number(p.length_km) || 0;
+          const existing = cellMap.get(cid);
+          if (!existing) {
+            cellMap.set(cid, {
+              cell_id: cid,
+              feature: feat,
+              corridor: p.name || `Rail Zone ${cid}`,
+              hasNamedCorridor: Boolean(p.name),
+              totalKm: km,
+              segments: 1
+            });
+          } else {
+            existing.totalKm += km;
+            existing.segments += 1;
+            if (!existing.hasNamedCorridor && p.name) {
+              existing.corridor = p.name;
+              existing.hasNamedCorridor = true;
+              existing.feature = feat;
+            }
+          }
+        }
+
+        const cells = Array.from(cellMap.values());
+
+        // Compute severity score, tier, and KPIs based on activeProp
+        let criticalCells = 0;
+        let criticalKm = 0;
+        let highCells = 0;
+        let highKm = 0;
+        let peakVal = -Infinity;
+        let peakDisplay = '—';
+        let peakSub = `${cells.length} cells`;
+
+        const criticalTiers = new Set(['strong_anomaly', 'critical_cwr_stress', 'extreme']);
+        const highTiers = new Set(['elevated_anomaly', 'high_cwr_stress', 'high']);
+
+        const scored = cells.map(item => {
+          const p = item.feature.properties;
+          const defaultTier = activeProp === 'rail_stress_tier' ? 'normal_thermal' : (activeProp === 'forecast_tier' ? 'near_normal' : 'moderate');
+          const tier = p[activeProp] || defaultTier;
+          const tierRankCode = (TIER_META[tier]?.code) ?? 4;
+
+          let numericMetric = 0;
+          let metricLabel = '—';
+          if (activeProp === 'rail_stress_tier') {
+            numericMetric = p.peak_rail_temp_c != null ? Number(p.peak_rail_temp_c) : -999;
+            const delta = p.rail_delta_from_neutral_c != null
+              ? ` (${Number(p.rail_delta_from_neutral_c) >= 0 ? '+' : ''}${Number(p.rail_delta_from_neutral_c).toFixed(1)}°C)`
+              : '';
+            metricLabel = p.peak_rail_temp_c != null ? `${numericMetric.toFixed(1)}°C${delta}` : '—';
+          } else if (activeProp === 'forecast_tier') {
+            numericMetric = p.forecast_z != null ? Number(p.forecast_z) : -999;
+            metricLabel = p.forecast_z != null ? `${numericMetric >= 0 ? '+' : ''}${numericMetric.toFixed(2)} σ` : '—';
+          } else if (activeProp === 'tier_air') {
+            numericMetric = p.air_p95_c != null ? Number(p.air_p95_c) : -999;
+            metricLabel = p.air_p95_c != null ? `${numericMetric.toFixed(1)}°C` : '—';
+          } else if (activeProp === 'tier_soil') {
+            numericMetric = p.soil_p95_c != null ? Number(p.soil_p95_c) : -999;
+            metricLabel = p.soil_p95_c != null ? `${numericMetric.toFixed(1)}°C` : '—';
+          } else {
+            numericMetric = p.heat_score != null ? Number(p.heat_score) : (p.air_p95_c != null ? Number(p.air_p95_c) : -999);
+            metricLabel = p.air_p95_c != null ? `${Number(p.air_p95_c).toFixed(1)}°C P95` : '—';
+          }
+
+          if (criticalTiers.has(tier)) {
+            criticalCells += 1;
+            criticalKm += item.totalKm;
+          } else if (highTiers.has(tier)) {
+            highCells += 1;
+            highKm += item.totalKm;
+          }
+
+          if (numericMetric > peakVal) {
+            peakVal = numericMetric;
+            peakDisplay = activeProp === 'rail_stress_tier'
+              ? `${numericMetric.toFixed(1)}°C`
+              : (activeProp === 'forecast_tier' ? `${numericMetric >= 0 ? '+' : ''}${numericMetric.toFixed(2)} σ` : `${numericMetric.toFixed(1)}°C`);
+            peakSub = `Cell ${item.cell_id}`;
+          }
+
+          return { ...item, tier, tierRankCode, numericMetric, metricLabel };
+        });
+
+        // Sort by tier severity first (code 1 -> 4), then descending numeric metric
+        scored.sort((a, b) => {
+          if (a.tierRankCode !== b.tierRankCode) return a.tierRankCode - b.tierRankCode;
+          return b.numericMetric - a.numericMetric;
+        });
+
+        // Update Sync & Context UI
+        const syncBadge = document.getElementById('dash-sync-badge');
+        const syncDot = document.getElementById('hud-sync-dot');
+        const syncTime = document.getElementById('dash-sync-time');
+        const modePill = document.getElementById('dash-mode-pill');
+        const covPill = document.getElementById('dash-coverage-pill');
+        const alertPill = document.getElementById('hud-alert-pill');
+
+        if (syncBadge) {
+          syncBadge.textContent = isDemoMode ? 'DEMO HOT OVERRIDE' : 'LIVE SYNCED';
+          syncBadge.classList.toggle('demo', isDemoMode);
+        }
+        if (syncDot) syncDot.classList.toggle('demo', isDemoMode);
+        if (syncTime) {
+          const genAt = rawForecastData?.metadata?.generated_at;
+          syncTime.textContent = genAt ? `UTC ${genAt.replace('T', ' ').replace('Z', '')}` : 'Local snapshot';
+        }
+        if (modePill) modePill.textContent = MODE_NAMES[activeProp] || activeProp;
+        if (covPill) {
+          const totalC = rawForecastData?.metadata?.total_cells || cells.length;
+          covPill.textContent = `${totalC} cells • ${rawGeojsonData.features.length.toLocaleString()} segs`;
+        }
+
+        const severeTotal = criticalCells + highCells;
+        if (alertPill) {
+          if (severeTotal > 0) {
+            alertPill.textContent = String(severeTotal);
+            alertPill.style.display = 'inline-block';
+          } else {
+            alertPill.style.display = 'none';
+          }
+        }
+
+        // Update KPI Cards
+        const critLabelEl = document.getElementById('kpi-critical-label');
+        const highLabelEl = document.getElementById('kpi-high-label');
+        const peakLabelEl = document.getElementById('kpi-peak-label');
+        if (critLabelEl) critLabelEl.textContent = activeProp === 'rail_stress_tier' ? 'Critical CWR' : 'Critical / Strong';
+        if (highLabelEl) highLabelEl.textContent = activeProp === 'rail_stress_tier' ? 'High CWR' : 'High / Elevated';
+        if (peakLabelEl) peakLabelEl.textContent = activeProp === 'rail_stress_tier' ? 'Peak T_rail' : (activeProp === 'forecast_tier' ? 'Peak Z-Score' : 'Peak Temp');
+
+        const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+        setEl('kpi-critical-val', String(criticalCells));
+        setEl('kpi-critical-sub', `${criticalKm.toFixed(1)} km`);
+        setEl('kpi-high-val', String(highCells));
+        setEl('kpi-high-sub', `${highKm.toFixed(1)} km`);
+        setEl('kpi-peak-val', peakDisplay);
+        setEl('kpi-peak-sub', peakSub);
+
+        const fallbackNoteEl = document.getElementById('dash-cool-fallback-note');
+        if (fallbackNoteEl) {
+          fallbackNoteEl.style.display = severeTotal === 0 ? 'block' : 'none';
+        }
+
+        // Render Top 5 / Top 10 Ranked Cards
+        const topSlice = scored.slice(0, dashboardRankLimit);
+        listEl.innerHTML = '';
+        topSlice.forEach((entry, idx) => {
+          const meta = TIER_META[entry.tier] || { short: entry.tier, color: '#64748b' };
+          const p = entry.feature.properties;
+          const gpStr = p.grid_point_id ? ` • ${p.grid_point_id}` : '';
+
+          const card = document.createElement('div');
+          card.className = 'rank-card';
+          card.innerHTML = `
+            <div class="rank-card-left">
+              <span class="rank-num">#${idx + 1}</span>
+              <div class="rank-info">
+                <span class="rank-corridor" title="${escapeHtml(entry.corridor)}">${escapeHtml(entry.corridor)}</span>
+                <div class="rank-meta">
+                  <span class="rank-tier-pill" style="background-color: ${meta.color};">${escapeHtml(meta.short)}</span>
+                  <span>${escapeHtml(entry.cell_id)}${escapeHtml(gpStr)}</span>
+                </div>
+              </div>
+            </div>
+            <div class="rank-card-right">
+              <span class="rank-metric">${escapeHtml(entry.metricLabel)}</span>
+              <button type="button" class="focus-3d-btn">Focus 3D</button>
+            </div>
+          `;
+
+          const focusBtn = card.querySelector('.focus-3d-btn');
+          if (focusBtn) {
+            focusBtn.addEventListener('click', () => {
+              focusZone3D(entry.feature, {
+                openPopup: true,
+                flyZoom: 11.2,
+                closeDashOnMobile: true
+              });
+            });
+          }
+          listEl.appendChild(card);
+        });
+      }
+
+      // Dashboard Open / Close Listeners
+      const dashEl = document.getElementById('risk-dashboard');
+      const dashToggleBtn = document.getElementById('dashboard-toggle-btn');
+      const dashCloseBtn = document.getElementById('dashboard-close-btn');
+      if (dashEl && dashToggleBtn) {
+        dashToggleBtn.addEventListener('click', () => {
+          const willOpen = dashEl.classList.contains('collapsed');
+          dashEl.classList.toggle('collapsed', !willOpen);
+          dashToggleBtn.classList.toggle('active', willOpen);
+          dashToggleBtn.setAttribute('aria-expanded', String(willOpen));
+        });
+      }
+      if (dashEl && dashCloseBtn && dashToggleBtn) {
+        dashCloseBtn.addEventListener('click', () => {
+          dashEl.classList.add('collapsed');
+          dashToggleBtn.classList.remove('active');
+          dashToggleBtn.setAttribute('aria-expanded', 'false');
+        });
+      }
+
+      // Top 5 / Top 10 Toggle Listeners
+      const rankButtons = document.querySelectorAll('.rank-btn');
+      rankButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const limit = Number(btn.dataset.limit) || 5;
+          if (limit === dashboardRankLimit) return;
+          dashboardRankLimit = limit;
+          rankButtons.forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          renderDashboard();
+        });
+      });
+
+      // Manual Live "Sync Now" Listener
+      const syncNowBtn = document.getElementById('dashboard-sync-btn');
+      if (syncNowBtn) {
+        syncNowBtn.addEventListener('click', async () => {
+          syncNowBtn.disabled = true;
+          syncNowBtn.textContent = 'Syncing...';
+          try {
+            const resp = await fetch(`${import.meta.env.BASE_URL}data/forecast.json?t=${Date.now()}`, { cache: 'no-store' });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const freshForecast = await resp.json();
+            rawForecastData = freshForecast;
+
+            if (isDemoMode) {
+              applySyntheticHotSpell(geojsonData);
+            } else {
+              restoreRealForecast(geojsonData, rawForecastData);
+            }
+
+            const src = map.getSource('rail-source');
+            if (src) src.setData(geojsonData);
+
+            const genAt = freshForecast.metadata?.generated_at;
+            if (genAt && timeEl) {
+              timeEl.textContent = `Forecast: ${new Date(genAt).toISOString().replace('.000', '')}`;
+            }
+
+            computeTotals(geojsonData);
+            renderFilterControls(updateLayerFilter);
+            renderSummary();
+            updateLayerFilter();
+            updateLayerColor();
+            updateAllClearBanner();
+            renderDashboard();
+
+            syncNowBtn.textContent = 'Synced ✓';
+            setTimeout(() => {
+              syncNowBtn.textContent = '↻ Sync Now';
+              syncNowBtn.disabled = false;
+            }, 1400);
+          } catch (err) {
+            console.error('Manual forecast sync failed:', err);
+            syncNowBtn.textContent = 'Sync Failed';
+            setTimeout(() => {
+              syncNowBtn.textContent = '↻ Sync Now';
+              syncNowBtn.disabled = false;
+            }, 1800);
+          }
+        });
+      }
+
+      // Initial Dashboard Render
+      renderDashboard();
 
     } catch (err) {
       console.error('Failed to load ThermoRail pipeline:', err);

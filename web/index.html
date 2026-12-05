@@ -15,6 +15,87 @@
       ☰ ThermoRail
     </button>
 
+    <!-- Floating Operational Risk Dashboard Toggle (Top-Right next to Map Controls) -->
+    <button id="dashboard-toggle-btn" class="dashboard-toggle-btn" type="button" aria-label="Toggle Operational Risk Dashboard" aria-expanded="false">
+      <span class="sync-dot" id="hud-sync-dot"></span>
+      <span>Risk Dashboard</span>
+      <span class="hud-alert-pill" id="hud-alert-pill" style="display: none;">0</span>
+    </button>
+
+    <!-- 3D Zone Focus Active HUD Pill (Bottom-Center) -->
+    <div id="zone-focus-hud" class="zone-focus-hud" style="display: none;" role="region" aria-label="3D Zone Focus Controls">
+      <span class="zone-focus-indicator">3D ZONE</span>
+      <span id="zone-focus-label" class="zone-focus-label">Focused Rail Zone</span>
+      <button id="reset-3d-btn" class="reset-3d-btn" type="button">Reset 3D View</button>
+    </div>
+
+    <!-- Live-Synced Operational Risk Dashboard Drawer (Right Side) -->
+    <aside id="risk-dashboard" class="risk-dashboard collapsed" aria-label="Operational Risk Dashboard">
+      <header class="dash-header">
+        <div class="dash-title-row">
+          <div>
+            <span class="dash-eyebrow">LIVE-SYNCED MONITOR</span>
+            <h2 class="dash-title">Operational Risk Dashboard</h2>
+          </div>
+          <button id="dashboard-close-btn" class="collapse-btn" type="button" title="Close Dashboard" aria-label="Close Dashboard">✕</button>
+        </div>
+
+        <div class="dash-sync-bar">
+          <div class="dash-sync-meta">
+            <span class="sync-status-badge" id="dash-sync-badge">LIVE SYNCED</span>
+            <span class="dash-sync-time" id="dash-sync-time">Syncing...</span>
+          </div>
+          <button id="dashboard-sync-btn" class="sync-now-btn" type="button" title="Re-fetch forecast.json and refresh dashboard">
+            ↻ Sync Now
+          </button>
+        </div>
+
+        <div class="dash-context-strip">
+          <span id="dash-mode-pill" class="dash-context-pill">Forecast (7-Day Anomaly)</span>
+          <span id="dash-coverage-pill" class="dash-context-pill muted">787 cells • 10,216 segs</span>
+        </div>
+      </header>
+
+      <!-- Critical & High-Risk Zone KPI Summary -->
+      <section class="dash-section">
+        <span class="section-title">Critical &amp; High-Risk Zones</span>
+        <div class="dash-kpi-grid">
+          <div class="dash-kpi-card kpi-critical">
+            <span class="kpi-label" id="kpi-critical-label">Critical / Strong</span>
+            <span class="kpi-value" id="kpi-critical-val">0</span>
+            <span class="kpi-sub" id="kpi-critical-sub">0.0 km</span>
+          </div>
+          <div class="dash-kpi-card kpi-high">
+            <span class="kpi-label" id="kpi-high-label">High / Elevated</span>
+            <span class="kpi-value" id="kpi-high-val">0</span>
+            <span class="kpi-sub" id="kpi-high-sub">0.0 km</span>
+          </div>
+          <div class="dash-kpi-card kpi-peak">
+            <span class="kpi-label" id="kpi-peak-label">Network Peak</span>
+            <span class="kpi-value" id="kpi-peak-val">—</span>
+            <span class="kpi-sub" id="kpi-peak-sub">787 cells</span>
+          </div>
+        </div>
+        <div id="dash-cool-fallback-note" class="dash-fallback-note" style="display: none;">
+          No severe alerts active in current window — ranking highest-reading zones below.
+        </div>
+      </section>
+
+      <!-- Top 5 / Top 10 Severe Warning Ranking -->
+      <section class="dash-section dash-ranking-section">
+        <div class="dash-ranking-header">
+          <span class="section-title">Severe Warning Ranking</span>
+          <div class="rank-limit-toggle" role="group" aria-label="Ranking Count">
+            <button type="button" class="rank-btn active" id="btn-top-5" data-limit="5">Top 5</button>
+            <button type="button" class="rank-btn" id="btn-top-10" data-limit="10">Top 10</button>
+          </div>
+        </div>
+        <div id="dash-ranking-list" class="dash-ranking-list">
+          <!-- Ranked zone cards rendered dynamically -->
+        </div>
+      </section>
+    </aside>
+
     <!-- Main Control Sidebar -->
     <aside id="sidebar" class="sidebar">
       <header class="panel-header">
