@@ -491,17 +491,42 @@ function restoreRealForecast(geojson, forecastData) {
   });
 }
 
+const BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
+const BROKEN_SHIELD_LAYERS = new Set([
+  'highway-shield-non-us',
+  'highway-shield-us-interstate',
+  'road_shield_us',
+]);
+
+/**
+ * Fetches OpenFreeMap Positron style JSON and removes the 3 highway-shield layers
+ * whose null numeric filter expressions trigger MapLibre v5 console warnings.
+ */
+async function loadSanitizedBasemapStyle() {
+  try {
+    const resp = await fetch(BASEMAP_STYLE_URL);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const styleJson = await resp.json();
+    if (Array.isArray(styleJson.layers)) {
+      styleJson.layers = styleJson.layers.filter((layer) => !BROKEN_SHIELD_LAYERS.has(layer.id));
+    }
+    return styleJson;
+  } catch {
+    return BASEMAP_STYLE_URL;
+  }
+}
+
 /**
  * Initializes the MapLibre map and binds event handlers.
  */
-function initApp() {
-  // 1. Start fetches immediately in parallel
+async function initApp() {
+  // 1. Start fetches immediately in parallel (cache: 'no-store' on forecast.json to prevent stale browser cache)
   const geojsonPromise = fetch(import.meta.env.BASE_URL + 'data/pk_rail_heat_v2.geojson').then(r => {
     if (!r.ok) throw new Error(`HTTP ${r.status} fetching GeoJSON: ${r.statusText}`);
     return r.json();
   });
 
-  const forecastPromise = fetch(import.meta.env.BASE_URL + 'data/forecast.json').then(r => {
+  const forecastPromise = fetch(import.meta.env.BASE_URL + 'data/forecast.json', { cache: 'no-store' }).then(r => {
     if (!r.ok) throw new Error(`HTTP ${r.status} fetching Forecast: ${r.statusText}`);
     return r.json();
   });
@@ -512,10 +537,11 @@ function initApp() {
     isDemoMode = true;
   }
 
-  // OpenFreeMap Positron vector basemap
+  // OpenFreeMap Positron vector basemap (sanitized before MapLibre style validation)
+  const basemapStyle = await loadSanitizedBasemapStyle();
   const map = new Map({
     container: 'map',
-    style: 'https://tiles.openfreemap.org/styles/positron',
+    style: basemapStyle,
     center: [69.34, 29.8],
     zoom: 5.4
   });
@@ -563,20 +589,33 @@ function initApp() {
       // Compute summary totals from the joined object
       computeTotals(geojsonData);
 
-      // 3. Check Staleness & Render Forecast Timestamp
-      const genAtStr = forecastData.metadata?.generated_at;
+      // 3. Check Staleness & Render Forecast Timestamp (reused on initial load and Sync Now)
       const timeEl = document.getElementById('forecast-time-line');
       const staleBanner = document.getElementById('staleness-banner');
-      if (genAtStr && timeEl) {
-        const genDate = new Date(genAtStr);
-        const hoursOld = (Date.now() - genDate.getTime()) / (1000 * 3600);
-        timeEl.textContent = `Forecast: ${genDate.toISOString().replace('.000', '')}`;
+      function updateForecastTimestampAndStaleness(rawTimestamp) {
+        if (!rawTimestamp) return;
+        const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(String(rawTimestamp).trim())
+          ? String(rawTimestamp).trim()
+          : `${String(rawTimestamp).trim()}Z`;
+        const genMs = Date.parse(normalized);
+        if (!Number.isFinite(genMs)) return;
 
-        if (hoursOld > 48 && staleBanner) {
-          staleBanner.textContent = `⚠️ Forecast may be out of date (generated ${Math.round(hoursOld)}h ago).`;
-          staleBanner.style.display = 'block';
+        const genDate = new Date(genMs);
+        const hoursOld = Math.max(0, (Date.now() - genMs) / (1000 * 3600));
+        if (timeEl) {
+          timeEl.textContent = `Forecast: ${genDate.toISOString().replace('.000', '')}`;
+        }
+        if (staleBanner) {
+          if (hoursOld > 48) {
+            staleBanner.textContent = `⚠️ Forecast may be out of date (generated ${Math.round(hoursOld)}h ago).`;
+            staleBanner.style.display = 'block';
+          } else {
+            staleBanner.textContent = '';
+            staleBanner.style.display = 'none';
+          }
         }
       }
+      updateForecastTimestampAndStaleness(forecastData.metadata?.generated_at);
 
       // 4. Check All-Clear State
       function updateAllClearBanner() {
@@ -1457,9 +1496,7 @@ function initApp() {
             if (src) src.setData(geojsonData);
 
             const genAt = freshForecast.metadata?.generated_at;
-            if (genAt && timeEl) {
-              timeEl.textContent = `Forecast: ${new Date(genAt).toISOString().replace('.000', '')}`;
-            }
+            updateForecastTimestampAndStaleness(genAt);
 
             computeTotals(geojsonData);
             renderFilterControls(updateLayerFilter);

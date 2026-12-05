@@ -1471,12 +1471,21 @@ body.rtl-mode {
 
 @media (max-width: 640px) {
   .top-right-hud {
-    top: 10px;
-    right: 52px;
+    top: 52px;
+    left: 10px;
+    right: auto;
     gap: 5px;
+    flex-wrap: wrap;
+    max-width: calc(100vw - 64px);
   }
 
-  .hud-pill-btn {
+  .risk-dashboard {
+    top: 96px;
+    max-height: calc(100vh - 108px);
+  }
+
+  .hud-pill-btn,
+  .dashboard-toggle-btn {
     padding: 6px 8px;
     font-size: 0.68rem;
   }
