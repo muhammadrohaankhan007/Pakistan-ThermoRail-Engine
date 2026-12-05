@@ -1,8 +1,18 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { Map, NavigationControl, Popup, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import { TRANSLATIONS, applyDocumentDirection, getStoredLang, setStoredLang } from './i18n.js';
+import { initOpsConsole, recordAuthorizedActivity } from './opsConsole.js';
 
 setWorkerUrl(workerUrl);
+
+let activeLang = getStoredLang();
+function t(key) {
+  return (TRANSLATIONS[activeLang] && TRANSLATIONS[activeLang][key]) || TRANSLATIONS.en[key] || key;
+}
+function tTier(tierKey) {
+  return (TRANSLATIONS[activeLang]?.tiers?.[tierKey]) || (TIER_META[tierKey]?.label) || tierKey;
+}
 
 // =============================================================================
 // Operational Tiers & Color Schemes (Neutral to Warm Palette - NO GREEN)
@@ -305,7 +315,7 @@ function renderFilterControls(onFilterChange) {
 
     const label = document.createElement('span');
     label.className = 'filter-label';
-    label.textContent = meta.label;
+    label.textContent = tTier(tier);
 
     const count = document.createElement('span');
     count.className = 'filter-count';
@@ -345,7 +355,7 @@ function renderSummary() {
       <tr>
         <td>
           <span class="color-swatch" style="background-color: ${meta.color}; display: inline-block; vertical-align: middle; margin-right: 6px;"></span>
-          ${escapeHtml(meta.label)}
+          ${escapeHtml(tTier(tier))}
         </td>
         <td class="col-num">${km.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</td>
         <td class="col-num">${pct}%</td>
@@ -575,8 +585,8 @@ function initApp() {
 
         if (activeProp === 'forecast_tier') {
           const nonNormalKm = (totalsByMode.forecast_tier.strong_anomaly || 0) +
-                              (totalsByMode.forecast_tier.elevated_anomaly || 0) +
-                              (totalsByMode.forecast_tier.mild_anomaly || 0);
+            (totalsByMode.forecast_tier.elevated_anomaly || 0) +
+            (totalsByMode.forecast_tier.mild_anomaly || 0);
 
           if (nonNormalKm === 0) {
             allClearBanner.innerHTML = `<strong>ℹ️ No unusual heat is forecast for the next 7 days, relative to local climate.</strong><br>This is not a safety clearance.`;
@@ -586,8 +596,8 @@ function initApp() {
           }
         } else if (activeProp === 'rail_stress_tier') {
           const stressKm = (totalsByMode.rail_stress_tier.critical_cwr_stress || 0) +
-                           (totalsByMode.rail_stress_tier.high_cwr_stress || 0) +
-                           (totalsByMode.rail_stress_tier.watch_cwr || 0);
+            (totalsByMode.rail_stress_tier.high_cwr_stress || 0) +
+            (totalsByMode.rail_stress_tier.watch_cwr || 0);
 
           if (stressKm === 0) {
             allClearBanner.innerHTML = `<strong>ℹ️ Modeled peak rail steel temperatures are below 50°C (&lt;+10°C above 40°C CWR neutral) across all segments.</strong><br>Modeled proxy only; not an in-situ track thermometer.`;
@@ -726,6 +736,7 @@ function initApp() {
           renderSummary();
           updateAllClearBanner();
           renderDashboard();
+          recordAuthorizedActivity('MODE_SWITCH', activeProp, `Switched operational mode to ${activeProp}`);
           if (is3DFocusActive && focusedFeature) {
             update3DZoneExtrusion(focusedFeature);
           }
@@ -742,12 +753,12 @@ function initApp() {
             applySyntheticHotSpell(geojsonData);
             if (demoBadge) demoBadge.style.display = 'block';
             demoBtn.classList.add('active');
-            demoBtn.textContent = 'EXIT DEMO';
+            demoBtn.textContent = t('exitDemo');
           } else {
             restoreRealForecast(geojsonData, rawForecastData);
             if (demoBadge) demoBadge.style.display = 'none';
             demoBtn.classList.remove('active');
-            demoBtn.textContent = 'DEMO HOT';
+            demoBtn.textContent = t('demoHot');
           }
 
           // Update map source
@@ -761,6 +772,7 @@ function initApp() {
           updateLayerColor();
           updateAllClearBanner();
           renderDashboard();
+          recordAuthorizedActivity('DEMO_HOT_TOGGLE', isDemoMode ? 'DEMO_ON' : 'DEMO_OFF', `active_mode=${activeProp}`);
           if (is3DFocusActive && focusedFeature) {
             update3DZoneExtrusion(focusedFeature);
           }
@@ -1169,6 +1181,8 @@ function initApp() {
           duration: 900,
           essential: true
         });
+        const fp = feature.properties || {};
+        recordAuthorizedActivity('FOCUS_3D_ZONE', fp.cell_id || `way_${fp.osm_id}`, `corridor=${fp.name || 'unnamed'}, mode=${activeProp}`);
       }
 
       // Click Handler for Track Inspection (triggers 3D zone highlight + close-zoom pitch)
@@ -1454,6 +1468,7 @@ function initApp() {
             updateLayerColor();
             updateAllClearBanner();
             renderDashboard();
+            recordAuthorizedActivity('FORECAST_SYNC', 'forecast.json', `generated_at=${genAt || 'unknown'}`);
 
             syncNowBtn.textContent = 'Synced ✓';
             setTimeout(() => {
@@ -1473,6 +1488,88 @@ function initApp() {
 
       // Initial Dashboard Render
       renderDashboard();
+
+      // =========================================================================
+      // 11. Bilingual EN / Urdu (RTL) Switcher & Governance Ops Console
+      // =========================================================================
+      function applyLanguage(lang) {
+        activeLang = lang === 'ur' ? 'ur' : 'en';
+        setStoredLang(activeLang);
+        applyDocumentDirection(activeLang);
+
+        const langBtn = document.getElementById('lang-toggle-btn');
+        if (langBtn) langBtn.textContent = activeLang === 'ur' ? 'EN' : 'اردو';
+
+        // Translate [data-i18n] elements
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          const key = el.getAttribute('data-i18n');
+          if (key) el.textContent = t(key);
+        });
+
+        // Core sidebar headings, modes, corridors, and buttons
+        const setTxt = (sel, key) => {
+          const el = document.querySelector(sel);
+          if (el) el.textContent = t(key);
+        };
+        setTxt('.panel-header h1', 'appTitle');
+        setTxt('.panel-header .subtitle', 'appSubtitle');
+        setTxt('.header-tag', 'headerTag');
+        setTxt('#demo-badge', 'demoBadge');
+        setTxt('#btn-forecast', 'modeForecast');
+        setTxt('#btn-rail-temp', 'modeRailTemp');
+        setTxt('#btn-combined', 'modeCombined');
+        setTxt('#btn-air', 'modeAir');
+        setTxt('#btn-soil', 'modeSoil');
+        setTxt('label[for="corridor-jump"]', 'corridorQuickJump');
+        setTxt('.section-subtitle', 'uncheckFilter');
+        setTxt('#reset-3d-btn', 'reset3DView');
+        setTxt('.dash-eyebrow', 'dashEyebrow');
+        setTxt('#risk-dashboard .dash-title', 'dashTitle');
+        setTxt('#dashboard-sync-btn', 'syncNow');
+        setTxt('#btn-top-5', 'top5');
+        setTxt('#btn-top-10', 'top10');
+        setTxt('#dash-cool-fallback-note', 'coolFallbackNote');
+
+        const demoToggle = document.getElementById('demo-toggle-btn');
+        if (demoToggle) demoToggle.textContent = isDemoMode ? t('exitDemo') : t('demoHot');
+
+        const opsLabel = document.getElementById('ops-btn-user-label');
+        if (opsLabel) {
+          opsLabel.dataset.defaultLabel = t('adminOpsBtn');
+          if (!document.getElementById('ops-console-toggle-btn')?.classList.contains('authenticated')) {
+            opsLabel.textContent = t('adminOpsBtn');
+          }
+        }
+
+        const corrMap = {
+          all: 'corridorAll',
+          ml1_south: 'corridorMl1South',
+          ml1_central: 'corridorMl1Central',
+          ml1_punjab: 'corridorMl1Punjab',
+          ml1_north: 'corridorMl1North',
+          quetta_sibi: 'corridorQuettaSibi',
+        };
+        const corrEl = document.getElementById('corridor-jump');
+        if (corrEl) {
+          Array.from(corrEl.options).forEach(opt => {
+            if (corrMap[opt.value]) opt.textContent = t(corrMap[opt.value]);
+          });
+        }
+
+        renderFilterControls(updateLayerFilter);
+        renderSummary();
+        renderDashboard();
+      }
+
+      const langToggleBtn = document.getElementById('lang-toggle-btn');
+      if (langToggleBtn) {
+        langToggleBtn.addEventListener('click', () => {
+          applyLanguage(activeLang === 'en' ? 'ur' : 'en');
+        });
+      }
+
+      applyLanguage(activeLang);
+      initOpsConsole();
 
     } catch (err) {
       console.error('Failed to load ThermoRail pipeline:', err);

@@ -14,3 +14,8 @@ cell_heat_test.csv
 pk_rail_heat.geojson
 pk_rail_pieces.geojson
 pk_rail_segments.geojson
+
+# Local operational SQLite database & backup snapshots
+backend/*.db
+backend/*.db-journal
+backend/backups/

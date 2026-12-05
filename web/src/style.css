@@ -667,11 +667,41 @@ body, html {
 /* ==========================================================================
    3D Zone Focus HUD & Operational Risk Dashboard (Dark Glassmorphism)
    ========================================================================== */
-.dashboard-toggle-btn {
+.top-right-hud {
   position: absolute;
   top: 16px;
   right: 58px;
   z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.hud-pill-btn:hover,
+.hud-pill-btn.authenticated {
+  background: rgba(30, 41, 59, 0.96);
+  border-color: rgba(56, 189, 248, 0.6);
+}
+
+.dashboard-toggle-btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1125,4 +1155,329 @@ body, html {
   background: #0284c7;
   color: #ffffff;
   border-color: #38bdf8;
+}
+
+/* ==========================================================================
+   Governance & Operations Console Modal + Urdu RTL Support
+   ========================================================================== */
+.ops-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.ops-modal {
+  width: 820px;
+  max-width: 100%;
+  max-height: 88vh;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ops-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.ops-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ops-status-pill {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.ops-status-pill.online {
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+.ops-status-pill.offline {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.ops-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 18px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  flex-wrap: wrap;
+}
+
+.ops-tab-btn {
+  padding: 7px 12px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: transparent;
+  color: #94a3b8;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.ops-tab-btn.active {
+  color: #ffffff;
+  border-bottom-color: #38bdf8;
+}
+
+.ops-tab-pane {
+  padding: 16px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ops-policy-banner {
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.32);
+  color: #93c5fd;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.ops-card {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ops-card-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.ops-sub {
+  font-size: 0.68rem;
+  color: #94a3b8;
+}
+
+.ops-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.68rem;
+}
+
+.ops-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.ops-input {
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  font-size: 0.74rem;
+}
+
+.ops-primary-btn {
+  padding: 7px 12px;
+  border-radius: 6px;
+  background: #2563eb;
+  color: #ffffff;
+  border: 1px solid #3b82f6;
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ops-primary-btn:hover {
+  background: #1d4ed8;
+}
+
+.ops-primary-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ops-mini-btn {
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: rgba(51, 65, 85, 0.85);
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.65rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ops-mini-btn:hover {
+  background: #334155;
+  color: #ffffff;
+}
+
+.ops-session-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.82);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.ops-session-user {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #ffffff;
+  margin-top: 2px;
+}
+
+.ops-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ops-alert {
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  background: rgba(51, 65, 85, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  color: #e2e8f0;
+}
+
+.ops-alert.error {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fecaca;
+}
+
+.ops-alert.success {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #bae6fd;
+}
+
+.ops-table-wrap {
+  overflow-x: auto;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 7px;
+}
+
+.ops-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.71rem;
+}
+
+.ops-table th,
+.ops-table td {
+  padding: 7px 9px;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  vertical-align: middle;
+}
+
+.ops-table th {
+  background: rgba(15, 23, 42, 0.8);
+  color: #94a3b8;
+  font-size: 0.64rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.ops-btn-cell {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.ops-role-badge,
+.ops-state-badge,
+.ops-action-pill {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.ops-role-badge.role-admin { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+.ops-role-badge.role-operator { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
+.ops-role-badge.role-viewer { background: rgba(100, 116, 139, 0.3); color: #cbd5e1; }
+.ops-state-badge.state-active { background: rgba(56, 189, 248, 0.2); color: #38bdf8; }
+.ops-state-badge.state-suspended { background: rgba(245, 158, 11, 0.22); color: #fbbf24; }
+.ops-action-pill { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+.ops-action-pill.act { background: rgba(249, 115, 22, 0.2); color: #fdba74; }
+
+/* Urdu RTL Layout Mirroring */
+body.rtl-mode {
+  font-family: "Segoe UI", "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", Tahoma, Arial, sans-serif;
+}
+
+[dir="rtl"] .sidebar {
+  left: auto;
+  right: 16px;
+}
+
+[dir="rtl"] .sidebar-expand-btn {
+  left: auto;
+  right: 16px;
+}
+
+[dir="rtl"] .top-right-hud {
+  right: auto;
+  left: 16px;
+}
+
+[dir="rtl"] .risk-dashboard {
+  right: auto;
+  left: 16px;
+}
+
+[dir="rtl"] .ops-table th,
+[dir="rtl"] .ops-table td {
+  text-align: right;
+}
+
+[dir="rtl"] .popup-val {
+  text-align: left;
+}
+
+@media (max-width: 640px) {
+  .top-right-hud {
+    top: 10px;
+    right: 52px;
+    gap: 5px;
+  }
+
+  .hud-pill-btn {
+    padding: 6px 8px;
+    font-size: 0.68rem;
+  }
 }
