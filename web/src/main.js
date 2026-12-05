@@ -3,6 +3,12 @@ import { Map, NavigationControl, Popup, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { TRANSLATIONS, applyDocumentDirection, getStoredLang, setStoredLang } from './i18n.js';
 import { initOpsConsole, recordAuthorizedActivity } from './opsConsole.js';
+import {
+  getStoredDemo,
+  getStoredMode,
+  setStoredDemo,
+  setStoredMode,
+} from './sharedState.js';
 
 setWorkerUrl(workerUrl);
 
@@ -136,9 +142,9 @@ const MODE_NAMES = {
   tier_soil: 'Ground (P95 Baseline)'
 };
 
-// Application state
-let activeProp = 'forecast_tier'; // Defaults to live 7-day forecast
-let isDemoMode = false;
+// Application state (synced with Dashboard via localStorage + URL query params)
+let activeProp = getStoredMode();
+let isDemoMode = getStoredDemo();
 let rawGeojsonData = null;
 let rawForecastData = null;
 let dashboardRankLimit = 5;
@@ -531,11 +537,22 @@ async function initApp() {
     return r.json();
   });
 
-  // Check URL query for ?demo=hot
+  // Check URL query for ?demo=hot or ?mode=... or ?focus_cell=...
   const urlParams = new URLSearchParams(window.location.search);
-  if (urlParams.get('demo') === 'hot') {
+  const focusCellParam = urlParams.get('focus_cell');
+  if (urlParams.get('demo') === 'hot' || urlParams.get('demo') === '1') {
     isDemoMode = true;
+    setStoredDemo(true);
+  } else if (urlParams.get('demo') === '0') {
+    isDemoMode = false;
+    setStoredDemo(false);
   }
+  setStoredMode(activeProp);
+
+  // Sync active toggle button state with restored activeProp
+  document.querySelectorAll('.toggle-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.prop === activeProp);
+  });
 
   // OpenFreeMap Positron vector basemap (sanitized before MapLibre style validation)
   const basemapStyle = await loadSanitizedBasemapStyle();
@@ -768,6 +785,7 @@ async function initApp() {
           btn.classList.add('active');
 
           activeProp = newProp;
+          setStoredMode(activeProp);
 
           updateLayerColor();
           updateLayerFilter();
@@ -788,6 +806,7 @@ async function initApp() {
       if (demoBtn) {
         demoBtn.addEventListener('click', () => {
           isDemoMode = !isDemoMode;
+          setStoredDemo(isDemoMode);
           if (isDemoMode) {
             applySyntheticHotSpell(geojsonData);
             if (demoBadge) demoBadge.style.display = 'block';
@@ -1607,6 +1626,17 @@ async function initApp() {
 
       applyLanguage(activeLang);
       initOpsConsole();
+
+      // Deep-link 3D Zone Focus handoff from dedicated Dashboard page (?focus_cell=...)
+      if (focusCellParam && geojsonData && Array.isArray(geojsonData.features)) {
+        const candidates = geojsonData.features.filter(f => f.properties?.cell_id === focusCellParam);
+        const targetFeat = candidates.find(f => f.properties?.name) || candidates[0];
+        if (targetFeat) {
+          setTimeout(() => {
+            focusZone3D(targetFeat, { openPopup: true, flyZoom: 11.2 });
+          }, 350);
+        }
+      }
 
     } catch (err) {
       console.error('Failed to load ThermoRail pipeline:', err);

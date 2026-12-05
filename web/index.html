@@ -4,234 +4,38 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Pakistan ThermoRail - Rail Heat Anomaly &amp; Thermal Stress Engine</title>
+    <title>Pakistan ThermoRail — Map Operations View</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body>
+  <body class="map-page">
+    <!-- Institutional Top Navigation Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <a href="./" class="brand-mark">
+          <span class="brand-code">THERMORAIL</span>
+          <span class="brand-name" data-i18n="appTitle">Pakistan ThermoRail</span>
+        </a>
+        <nav class="nav-tabs" aria-label="Primary Navigation">
+          <a href="./" class="nav-link active" id="nav-map">Map View</a>
+          <a href="./dashboard.html" class="nav-link" id="nav-dashboard" data-i18n="riskDashboardBtn">Operations Dashboard</a>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <button id="lang-toggle-btn" class="topbar-btn" type="button" title="Switch Language (English / Urdu RTL)" aria-label="Switch Language">اردو</button>
+        <button id="demo-toggle-btn" class="demo-btn" type="button" title="Simulate a summer hot spell (?demo=hot)">DEMO HOT</button>
+        <button id="ops-console-toggle-btn" class="topbar-btn" type="button" aria-label="Open Governance and Operations Console">
+          <span>🔐</span>
+          <span id="ops-btn-user-label" data-default-label="Admin / Ops">Admin / Ops</span>
+        </button>
+      </div>
+    </header>
+
     <div id="map"></div>
 
     <!-- Floating Re-open Button (visible when sidebar is collapsed) -->
     <button id="sidebar-expand-btn" class="sidebar-expand-btn" type="button" aria-label="Open ThermoRail panel" style="display: none;">
       ☰ ThermoRail
     </button>
-
-    <!-- Floating Operational HUD Cluster (Top-Right next to Map Controls) -->
-    <div class="top-right-hud">
-      <button id="lang-toggle-btn" class="hud-pill-btn" type="button" title="Switch Language (English / Urdu RTL)" aria-label="Switch Language">
-        اردو
-      </button>
-      <button id="ops-console-toggle-btn" class="hud-pill-btn" type="button" aria-label="Open Governance and Operations Console">
-        <span>🔐</span>
-        <span id="ops-btn-user-label" data-default-label="Admin / Ops">Admin / Ops</span>
-      </button>
-      <button id="dashboard-toggle-btn" class="dashboard-toggle-btn" type="button" aria-label="Toggle Operational Risk Dashboard" aria-expanded="false">
-        <span class="sync-dot" id="hud-sync-dot"></span>
-        <span data-i18n="riskDashboardBtn">Risk Dashboard</span>
-        <span class="hud-alert-pill" id="hud-alert-pill" style="display: none;">0</span>
-      </button>
-    </div>
-
-    <!-- Governance & Operations Console Modal (Admin-Only Provisioning, Audit/Activity Logs, Uptime & Backups) -->
-    <div id="ops-console-modal" class="ops-modal-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-label="Governance and Operations Console">
-      <div class="ops-modal">
-        <header class="ops-modal-header">
-          <div>
-            <span class="dash-eyebrow">THERMORAIL GOVERNANCE &amp; PERSISTENCE</span>
-            <h2 class="dash-title" data-i18n="opsConsoleTitle">Governance &amp; Operations Console</h2>
-          </div>
-          <div class="ops-header-right">
-            <span id="ops-backend-status" class="ops-status-pill offline">Checking DB...</span>
-            <button id="ops-console-close-btn" class="collapse-btn" type="button" aria-label="Close Console">✕</button>
-          </div>
-        </header>
-
-        <nav class="ops-tabs" role="tablist">
-          <button type="button" class="ops-tab-btn active" data-tab="accounts" data-i18n="tabAccounts">Auth &amp; Accounts</button>
-          <button type="button" class="ops-tab-btn" data-tab="audit" data-i18n="tabAudit">Audit Log</button>
-          <button type="button" class="ops-tab-btn" data-tab="activity" data-i18n="tabActivity">Activity Log</button>
-          <button type="button" class="ops-tab-btn" data-tab="uptime" data-i18n="tabUptime">Uptime &amp; Backups</button>
-        </nav>
-
-        <!-- TAB 1: AUTH & ADMIN-PROVISIONED ACCOUNTS (NO PUBLIC SIGN-UP) -->
-        <section class="ops-tab-pane" data-pane="accounts" style="display: flex;">
-          <div class="ops-policy-banner" data-i18n="noPublicSignup">
-            Admin-only provisioning. Public self-registration is disabled.
-          </div>
-
-          <div id="ops-offline-notice" class="ops-alert error" style="display: none;">
-            Local SQLite Ops Backend is not running on <code>http://127.0.0.1:8787</code>. Start it with:
-            <code>py -3.14 backend/server.py</code>
-          </div>
-
-          <div id="ops-auth-feedback" class="ops-alert" style="display: none;"></div>
-
-          <!-- First-Time Admin Setup (Only shown when DB has 0 admins) -->
-          <div id="ops-bootstrap-box" class="ops-card" style="display: none;">
-            <h3 class="ops-card-title">First-Time Administrator Setup</h3>
-            <p class="ops-sub">Initialize the sole Administrator account in SQLite. Once created, this setup screen locks permanently.</p>
-            <form id="ops-bootstrap-form" class="ops-form-grid">
-              <input id="ops-boot-user" class="ops-input" type="text" value="admin" placeholder="Admin username" required minlength="3" />
-              <input id="ops-boot-name" class="ops-input" type="text" value="System Administrator" placeholder="Display name" required />
-              <input id="ops-boot-pass" class="ops-input" type="password" placeholder="Admin password (min 8 chars)" required minlength="8" />
-              <button type="submit" class="ops-primary-btn">Initialize Admin Account</button>
-            </form>
-          </div>
-
-          <!-- Sign-In Form (Admin & Admin-Provisioned Users Only) -->
-          <div id="ops-login-box" class="ops-card" style="display: none;">
-            <h3 class="ops-card-title">Authorized Sign In</h3>
-            <p class="ops-sub">Sign in with an Administrator or Admin-provisioned account. No public sign-up is permitted.</p>
-            <form id="ops-login-form" class="ops-form-grid">
-              <input id="ops-login-user" class="ops-input" type="text" placeholder="Username" required />
-              <input id="ops-login-pass" class="ops-input" type="password" placeholder="Password" required />
-              <button type="submit" class="ops-primary-btn">Sign In</button>
-            </form>
-          </div>
-
-          <!-- Active Session Strip -->
-          <div id="ops-session-box" class="ops-session-bar" style="display: none;">
-            <div>
-              <span class="sync-status-badge">AUTHENTICATED SESSION</span>
-              <div id="ops-signed-in-who" class="ops-session-user">—</div>
-            </div>
-            <button id="ops-logout-btn" type="button" class="ops-mini-btn">Sign Out</button>
-          </div>
-
-          <!-- Admin-Only Provisioning Panel -->
-          <div id="ops-provision-box" class="ops-card" style="display: none;">
-            <h3 class="ops-card-title">Provision Authorized User (Admin Only)</h3>
-            <div id="ops-provision-feedback" class="ops-alert" style="display: none;"></div>
-            <form id="ops-provision-form" class="ops-form-grid ops-form-4col">
-              <input id="ops-new-user" class="ops-input" type="text" placeholder="Username (e.g. ml1_ops)" required minlength="3" />
-              <input id="ops-new-name" class="ops-input" type="text" placeholder="Full Name / Desk" required />
-              <select id="ops-new-role" class="ops-input">
-                <option value="operator">Operator</option>
-                <option value="viewer">Viewer</option>
-                <option value="admin">Admin</option>
-              </select>
-              <input id="ops-new-pass" class="ops-input" type="password" placeholder="Initial Passkey (min 8)" required minlength="8" />
-              <button type="submit" class="ops-primary-btn">Create Account</button>
-            </form>
-
-            <div class="ops-table-wrap">
-              <table class="ops-table">
-                <thead>
-                  <tr>
-                    <th>Account</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                    <th>Provisioned By</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody id="ops-users-tbody"></tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- TAB 2: SECURITY AUDIT LOG (ADMIN ONLY) -->
-        <section class="ops-tab-pane" data-pane="audit" style="display: none;">
-          <div class="ops-filter-bar">
-            <select id="ops-audit-action-filter" class="ops-input">
-              <option value="">All Security Events</option>
-              <option value="ADMIN_BOOTSTRAP">ADMIN_BOOTSTRAP</option>
-              <option value="LOGIN_SUCCESS">LOGIN_SUCCESS</option>
-              <option value="LOGIN_FAILED">LOGIN_FAILED</option>
-              <option value="USER_PROVISIONED">USER_PROVISIONED</option>
-              <option value="USER_STATUS_CHANGED">USER_STATUS_CHANGED</option>
-              <option value="BACKUP_CREATED">BACKUP_CREATED</option>
-              <option value="BACKUP_VERIFIED">BACKUP_VERIFIED</option>
-              <option value="BACKUP_RESTORED">BACKUP_RESTORED</option>
-            </select>
-            <input id="ops-audit-actor-filter" class="ops-input" type="text" placeholder="Filter by actor..." />
-            <button id="ops-audit-refresh-btn" type="button" class="ops-primary-btn">Filter / Refresh</button>
-          </div>
-          <div id="ops-audit-gate" class="ops-alert" style="display: none;">Admin authentication required to inspect the Security Audit Log.</div>
-          <div class="ops-table-wrap">
-            <table class="ops-table">
-              <thead>
-                <tr><th>UTC Time</th><th>Actor</th><th>Event</th><th>Target</th><th>Details</th></tr>
-              </thead>
-              <tbody id="ops-audit-tbody"></tbody>
-            </table>
-          </div>
-        </section>
-
-        <!-- TAB 3: AUTHORIZED ACTIVITY LOG -->
-        <section class="ops-tab-pane" data-pane="activity" style="display: none;">
-          <div class="ops-filter-bar">
-            <select id="ops-activity-action-filter" class="ops-input">
-              <option value="">All Operational Actions</option>
-              <option value="FORECAST_SYNC">FORECAST_SYNC</option>
-              <option value="DEMO_HOT_TOGGLE">DEMO_HOT_TOGGLE</option>
-              <option value="FOCUS_3D_ZONE">FOCUS_3D_ZONE</option>
-              <option value="MODE_SWITCH">MODE_SWITCH</option>
-              <option value="UPTIME_CHECK">UPTIME_CHECK</option>
-              <option value="BACKUP_EXPORT">BACKUP_EXPORT</option>
-            </select>
-            <input id="ops-activity-actor-filter" class="ops-input" type="text" placeholder="Filter by user..." />
-            <button id="ops-activity-refresh-btn" type="button" class="ops-primary-btn">Filter / Refresh</button>
-          </div>
-          <div id="ops-activity-gate" class="ops-alert" style="display: none;">Sign in as an authorized user to view operational activity logs.</div>
-          <div class="ops-table-wrap">
-            <table class="ops-table">
-              <thead>
-                <tr><th>UTC Time</th><th>User</th><th>Action</th><th>Target / Corridor</th><th>Details</th></tr>
-              </thead>
-              <tbody id="ops-activity-tbody"></tbody>
-            </table>
-          </div>
-        </section>
-
-        <!-- TAB 4: UPTIME MONITORING & BACKUPS -->
-        <section class="ops-tab-pane" data-pane="uptime" style="display: none;">
-          <div class="dash-kpi-grid">
-            <div class="dash-kpi-card kpi-peak">
-              <span class="kpi-label">Overall Uptime</span>
-              <span class="kpi-value" id="ops-uptime-pct">—</span>
-              <span class="kpi-sub">Rolling probe history</span>
-            </div>
-            <div class="dash-kpi-card">
-              <span class="kpi-label">Avg Latency</span>
-              <span class="kpi-value" id="ops-avg-latency">—</span>
-              <span class="kpi-sub">DB + Feeds + API</span>
-            </div>
-            <div class="dash-kpi-card">
-              <span class="kpi-label">Total Probes</span>
-              <span class="kpi-value" id="ops-total-checks">0</span>
-              <span class="kpi-sub">Logged in SQLite</span>
-            </div>
-          </div>
-
-          <div class="ops-filter-bar">
-            <button id="ops-run-uptime-btn" type="button" class="ops-primary-btn">Run Health Check</button>
-            <button id="ops-create-backup-btn" type="button" class="ops-primary-btn">Create Backup Snapshot (Admin)</button>
-          </div>
-          <div id="ops-backup-feedback" class="ops-alert" style="display: none;"></div>
-
-          <h3 class="ops-card-title">Endpoint &amp; Feed Reachability</h3>
-          <div class="ops-table-wrap">
-            <table class="ops-table">
-              <thead>
-                <tr><th>Target</th><th>Uptime</th><th>Avg Latency</th><th>Last Checked</th></tr>
-              </thead>
-              <tbody id="ops-uptime-targets-tbody"></tbody>
-            </table>
-          </div>
-
-          <h3 class="ops-card-title">Backup Snapshots (SHA-256 Verified)</h3>
-          <div class="ops-table-wrap">
-            <table class="ops-table">
-              <thead>
-                <tr><th>Snapshot File</th><th>Size</th><th>SHA-256</th><th>Verified</th><th>Actions</th></tr>
-              </thead>
-              <tbody id="ops-backups-tbody"></tbody>
-            </table>
-          </div>
-        </section>
-      </div>
-    </div>
 
     <!-- 3D Zone Focus Active HUD Pill (Bottom-Center) -->
     <div id="zone-focus-hud" class="zone-focus-hud" style="display: none;" role="region" aria-label="3D Zone Focus Controls">
@@ -240,82 +44,12 @@
       <button id="reset-3d-btn" class="reset-3d-btn" type="button">Reset 3D View</button>
     </div>
 
-    <!-- Live-Synced Operational Risk Dashboard Drawer (Right Side) -->
-    <aside id="risk-dashboard" class="risk-dashboard collapsed" aria-label="Operational Risk Dashboard">
-      <header class="dash-header">
-        <div class="dash-title-row">
-          <div>
-            <span class="dash-eyebrow">LIVE-SYNCED MONITOR</span>
-            <h2 class="dash-title">Operational Risk Dashboard</h2>
-          </div>
-          <button id="dashboard-close-btn" class="collapse-btn" type="button" title="Close Dashboard" aria-label="Close Dashboard">✕</button>
-        </div>
-
-        <div class="dash-sync-bar">
-          <div class="dash-sync-meta">
-            <span class="sync-status-badge" id="dash-sync-badge">LIVE SYNCED</span>
-            <span class="dash-sync-time" id="dash-sync-time">Syncing...</span>
-          </div>
-          <button id="dashboard-sync-btn" class="sync-now-btn" type="button" title="Re-fetch forecast.json and refresh dashboard">
-            ↻ Sync Now
-          </button>
-        </div>
-
-        <div class="dash-context-strip">
-          <span id="dash-mode-pill" class="dash-context-pill">Forecast (7-Day Anomaly)</span>
-          <span id="dash-coverage-pill" class="dash-context-pill muted">787 cells • 10,216 segs</span>
-        </div>
-      </header>
-
-      <!-- Critical & High-Risk Zone KPI Summary -->
-      <section class="dash-section">
-        <span class="section-title">Critical &amp; High-Risk Zones</span>
-        <div class="dash-kpi-grid">
-          <div class="dash-kpi-card kpi-critical">
-            <span class="kpi-label" id="kpi-critical-label">Critical / Strong</span>
-            <span class="kpi-value" id="kpi-critical-val">0</span>
-            <span class="kpi-sub" id="kpi-critical-sub">0.0 km</span>
-          </div>
-          <div class="dash-kpi-card kpi-high">
-            <span class="kpi-label" id="kpi-high-label">High / Elevated</span>
-            <span class="kpi-value" id="kpi-high-val">0</span>
-            <span class="kpi-sub" id="kpi-high-sub">0.0 km</span>
-          </div>
-          <div class="dash-kpi-card kpi-peak">
-            <span class="kpi-label" id="kpi-peak-label">Network Peak</span>
-            <span class="kpi-value" id="kpi-peak-val">—</span>
-            <span class="kpi-sub" id="kpi-peak-sub">787 cells</span>
-          </div>
-        </div>
-        <div id="dash-cool-fallback-note" class="dash-fallback-note" style="display: none;">
-          No severe alerts active in current window — ranking highest-reading zones below.
-        </div>
-      </section>
-
-      <!-- Top 5 / Top 10 Severe Warning Ranking -->
-      <section class="dash-section dash-ranking-section">
-        <div class="dash-ranking-header">
-          <span class="section-title">Severe Warning Ranking</span>
-          <div class="rank-limit-toggle" role="group" aria-label="Ranking Count">
-            <button type="button" class="rank-btn active" id="btn-top-5" data-limit="5">Top 5</button>
-            <button type="button" class="rank-btn" id="btn-top-10" data-limit="10">Top 10</button>
-          </div>
-        </div>
-        <div id="dash-ranking-list" class="dash-ranking-list">
-          <!-- Ranked zone cards rendered dynamically -->
-        </div>
-      </section>
-    </aside>
-
-    <!-- Main Control Sidebar -->
+    <!-- Main Technical Control Sidebar -->
     <aside id="sidebar" class="sidebar">
       <header class="panel-header">
         <div class="header-top-row">
           <div class="header-tag">ALL-PAKISTAN ERA5 (787/787)</div>
-          <div class="header-actions">
-            <button id="demo-toggle-btn" class="demo-btn" type="button" title="Simulate a summer hot spell (?demo=hot)">DEMO HOT</button>
-            <button id="sidebar-collapse-btn" class="collapse-btn" type="button" title="Collapse panel" aria-label="Collapse panel">✕</button>
-          </div>
+          <button id="sidebar-collapse-btn" class="collapse-btn" type="button" title="Collapse panel" aria-label="Collapse panel">✕</button>
         </div>
         <div id="demo-badge" class="demo-badge" style="display: none;">DEMO MODE ACTIVE (?demo=hot)</div>
 
@@ -359,16 +93,12 @@
           <span class="section-title" id="tier-section-title">Anomaly Tiers</span>
           <span class="section-subtitle">Uncheck to filter</span>
         </div>
-        <div class="filter-list" id="tier-filter-list">
-          <!-- Tier checkboxes with neutral-to-warm swatches rendered here -->
-        </div>
+        <div class="filter-list" id="tier-filter-list"></div>
       </section>
 
       <section class="panel-section">
         <span class="section-title">Network Summary (<span id="active-mode-label">Forecast (7-Day)</span>)</span>
-        <div id="tier-summary" class="summary-container">
-          <!-- Summary table rendered here -->
-        </div>
+        <div id="tier-summary" class="summary-container"></div>
       </section>
 
       <section class="panel-section pipeline-legend">
@@ -379,11 +109,11 @@
             <span class="engine-badge-sample badge-punjab">All-Pakistan 1991–2020 ERA5 (787/787)</span>
           </div>
           <p class="engine-desc"><strong>Statistical Anomaly:</strong> Daily mean Z-score vs. 1991–2020 WMO normal (&plusmn;7-day DOY window), gated by May–June daily mean P95 &minus; 3&deg;C across all 787 cells (0 fallback).</p>
-          <p class="engine-desc" style="margin-top: 4px; color: #fbbf24;"><em>Note: The forecast model ran ~0.9&deg;C cooler than ERA5 in central Punjab; inter-annual bias correction was rejected after degrading southern corridor points (&gt;0.3&deg;C), so live anomalies run uncorrected and may be slightly understated.</em></p>
+          <p class="engine-desc" style="margin-top: 4px; color: #92400e;"><em>Note: The forecast model ran ~0.9&deg;C cooler than ERA5 in central Punjab; inter-annual bias correction was rejected after degrading southern corridor points (&gt;0.3&deg;C), so live anomalies run uncorrected and may be slightly understated.</em></p>
         </div>
         <div class="engine-legend-box">
           <div class="engine-heading-row">
-            <span class="line-sample solid-sample" style="background-color: #f97316;"></span>
+            <span class="line-sample solid-sample" style="background-color: #b45309;"></span>
             <span class="engine-badge-sample badge-national">Physical Rail Steel Temp (T<sub>rail</sub>)</span>
           </div>
           <p class="engine-desc"><strong>CWR Thermal Proxy:</strong> Steady-state solar &amp; wind uplift over daily max air temp (capped at +22&deg;C), compared against a 40&deg;C hot-climate CWR neutral reference (Watch &ge;50&deg;C, High &ge;58&deg;C, Critical &ge;65&deg;C).</p>
@@ -401,6 +131,152 @@
         </div>
       </footer>
     </aside>
+
+    <!-- Governance & Operations Console Modal -->
+    <div id="ops-console-modal" class="ops-modal-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-label="Governance and Operations Console">
+      <div class="ops-modal">
+        <header class="ops-modal-header">
+          <div>
+            <span class="dash-eyebrow">THERMORAIL GOVERNANCE &amp; PERSISTENCE</span>
+            <h2 class="dash-title" data-i18n="opsConsoleTitle">Governance &amp; Operations Console</h2>
+          </div>
+          <div class="ops-header-right">
+            <span id="ops-backend-status" class="ops-status-pill offline">Checking DB...</span>
+            <button id="ops-console-close-btn" class="collapse-btn" type="button" aria-label="Close Console">✕</button>
+          </div>
+        </header>
+        <nav class="ops-tabs" role="tablist">
+          <button type="button" class="ops-tab-btn active" data-tab="accounts" data-i18n="tabAccounts">Auth &amp; Accounts</button>
+          <button type="button" class="ops-tab-btn" data-tab="audit" data-i18n="tabAudit">Audit Log</button>
+          <button type="button" class="ops-tab-btn" data-tab="activity" data-i18n="tabActivity">Activity Log</button>
+          <button type="button" class="ops-tab-btn" data-tab="uptime" data-i18n="tabUptime">Uptime &amp; Backups</button>
+        </nav>
+        <section class="ops-tab-pane" data-pane="accounts" style="display: flex;">
+          <div class="ops-policy-banner" data-i18n="noPublicSignup">Admin-only provisioning. Public self-registration is disabled.</div>
+          <div id="ops-offline-notice" class="ops-alert error" style="display: none;">Local SQLite Ops Backend is not running on <code>http://127.0.0.1:8787</code>. Start it with: <code>py -3.14 backend/server.py</code></div>
+          <div id="ops-auth-feedback" class="ops-alert" style="display: none;"></div>
+          <div id="ops-bootstrap-box" class="ops-card" style="display: none;">
+            <h3 class="ops-card-title">First-Time Administrator Setup</h3>
+            <p class="ops-sub">Initialize the sole Administrator account in SQLite. Once created, this setup screen locks permanently.</p>
+            <form id="ops-bootstrap-form" class="ops-form-grid">
+              <input id="ops-boot-user" class="ops-input" type="text" value="admin" placeholder="Admin username" required minlength="3" />
+              <input id="ops-boot-name" class="ops-input" type="text" value="System Administrator" placeholder="Display name" required />
+              <input id="ops-boot-pass" class="ops-input" type="password" placeholder="Admin password (min 8 chars)" required minlength="8" />
+              <button type="submit" class="ops-primary-btn">Initialize Admin Account</button>
+            </form>
+          </div>
+          <div id="ops-login-box" class="ops-card" style="display: none;">
+            <h3 class="ops-card-title">Authorized Sign In</h3>
+            <p class="ops-sub">Sign in with an Administrator or Admin-provisioned account. No public sign-up is permitted.</p>
+            <form id="ops-login-form" class="ops-form-grid">
+              <input id="ops-login-user" class="ops-input" type="text" placeholder="Username" required />
+              <input id="ops-login-pass" class="ops-input" type="password" placeholder="Password" required />
+              <button type="submit" class="ops-primary-btn">Sign In</button>
+            </form>
+          </div>
+          <div id="ops-session-box" class="ops-session-bar" style="display: none;">
+            <div>
+              <span class="sync-status-badge">AUTHENTICATED SESSION</span>
+              <div id="ops-signed-in-who" class="ops-session-user">—</div>
+            </div>
+            <button id="ops-logout-btn" type="button" class="ops-mini-btn">Sign Out</button>
+          </div>
+          <div id="ops-provision-box" class="ops-card" style="display: none;">
+            <h3 class="ops-card-title">Provision Authorized User (Admin Only)</h3>
+            <div id="ops-provision-feedback" class="ops-alert" style="display: none;"></div>
+            <form id="ops-provision-form" class="ops-form-grid">
+              <input id="ops-new-user" class="ops-input" type="text" placeholder="Username (e.g. ml1_ops)" required minlength="3" />
+              <input id="ops-new-name" class="ops-input" type="text" placeholder="Full Name / Desk" required />
+              <select id="ops-new-role" class="ops-input">
+                <option value="operator">Operator</option>
+                <option value="viewer">Viewer</option>
+                <option value="admin">Admin</option>
+              </select>
+              <input id="ops-new-pass" class="ops-input" type="password" placeholder="Initial Passkey (min 8)" required minlength="8" />
+              <button type="submit" class="ops-primary-btn">Create Account</button>
+            </form>
+            <div class="ops-table-wrap">
+              <table class="ops-table">
+                <thead><tr><th>Account</th><th>Role</th><th>Status</th><th>Provisioned By</th><th>Action</th></tr></thead>
+                <tbody id="ops-users-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+        <section class="ops-tab-pane" data-pane="audit" style="display: none;">
+          <div class="ops-filter-bar">
+            <select id="ops-audit-action-filter" class="ops-input">
+              <option value="">All Security Events</option>
+              <option value="ADMIN_BOOTSTRAP">ADMIN_BOOTSTRAP</option>
+              <option value="LOGIN_SUCCESS">LOGIN_SUCCESS</option>
+              <option value="LOGIN_FAILED">LOGIN_FAILED</option>
+              <option value="USER_PROVISIONED">USER_PROVISIONED</option>
+              <option value="USER_STATUS_CHANGED">USER_STATUS_CHANGED</option>
+              <option value="BACKUP_CREATED">BACKUP_CREATED</option>
+              <option value="BACKUP_VERIFIED">BACKUP_VERIFIED</option>
+              <option value="BACKUP_RESTORED">BACKUP_RESTORED</option>
+            </select>
+            <input id="ops-audit-actor-filter" class="ops-input" type="text" placeholder="Filter by actor..." />
+            <button id="ops-audit-refresh-btn" type="button" class="ops-primary-btn">Filter / Refresh</button>
+          </div>
+          <div id="ops-audit-gate" class="ops-alert" style="display: none;">Admin authentication required to inspect the Security Audit Log.</div>
+          <div class="ops-table-wrap">
+            <table class="ops-table">
+              <thead><tr><th>UTC Time</th><th>Actor</th><th>Event</th><th>Target</th><th>Details</th></tr></thead>
+              <tbody id="ops-audit-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="ops-tab-pane" data-pane="activity" style="display: none;">
+          <div class="ops-filter-bar">
+            <select id="ops-activity-action-filter" class="ops-input">
+              <option value="">All Operational Actions</option>
+              <option value="FORECAST_SYNC">FORECAST_SYNC</option>
+              <option value="DEMO_HOT_TOGGLE">DEMO_HOT_TOGGLE</option>
+              <option value="FOCUS_3D_ZONE">FOCUS_3D_ZONE</option>
+              <option value="MODE_SWITCH">MODE_SWITCH</option>
+              <option value="UPTIME_CHECK">UPTIME_CHECK</option>
+              <option value="BACKUP_EXPORT">BACKUP_EXPORT</option>
+            </select>
+            <input id="ops-activity-actor-filter" class="ops-input" type="text" placeholder="Filter by user..." />
+            <button id="ops-activity-refresh-btn" type="button" class="ops-primary-btn">Filter / Refresh</button>
+          </div>
+          <div id="ops-activity-gate" class="ops-alert" style="display: none;">Sign in as an authorized user to view operational activity logs.</div>
+          <div class="ops-table-wrap">
+            <table class="ops-table">
+              <thead><tr><th>UTC Time</th><th>User</th><th>Action</th><th>Target / Corridor</th><th>Details</th></tr></thead>
+              <tbody id="ops-activity-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="ops-tab-pane" data-pane="uptime" style="display: none;">
+          <div class="dash-kpi-strip" style="grid-template-columns: repeat(3, 1fr);">
+            <div class="dash-kpi-card kpi-peak"><span class="kpi-label">Overall Uptime</span><span class="kpi-value" id="ops-uptime-pct">—</span><span class="kpi-sub">Rolling probe history</span></div>
+            <div class="dash-kpi-card"><span class="kpi-label">Avg Latency</span><span class="kpi-value" id="ops-avg-latency">—</span><span class="kpi-sub">DB + Feeds + API</span></div>
+            <div class="dash-kpi-card"><span class="kpi-label">Total Probes</span><span class="kpi-value" id="ops-total-checks">0</span><span class="kpi-sub">Logged in SQLite</span></div>
+          </div>
+          <div class="ops-filter-bar">
+            <button id="ops-run-uptime-btn" type="button" class="ops-primary-btn">Run Health Check</button>
+            <button id="ops-create-backup-btn" type="button" class="ops-primary-btn">Create Backup Snapshot (Admin)</button>
+          </div>
+          <div id="ops-backup-feedback" class="ops-alert" style="display: none;"></div>
+          <h3 class="ops-card-title">Endpoint &amp; Feed Reachability</h3>
+          <div class="ops-table-wrap">
+            <table class="ops-table">
+              <thead><tr><th>Target</th><th>Uptime</th><th>Avg Latency</th><th>Last Checked</th></tr></thead>
+              <tbody id="ops-uptime-targets-tbody"></tbody>
+            </table>
+          </div>
+          <h3 class="ops-card-title">Backup Snapshots (SHA-256 Verified)</h3>
+          <div class="ops-table-wrap">
+            <table class="ops-table">
+              <thead><tr><th>Snapshot File</th><th>Size</th><th>SHA-256</th><th>Verified</th><th>Actions</th></tr></thead>
+              <tbody id="ops-backups-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
 
     <script type="module" src="/src/main.js"></script>
   </body>

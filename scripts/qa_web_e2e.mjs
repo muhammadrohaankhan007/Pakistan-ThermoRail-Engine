@@ -160,8 +160,8 @@ async function main() {
       }
       if (!best) return null;
       return {
-        x: best.pt.x,
-        y: best.pt.y,
+        x: rect.left + best.pt.x,
+        y: rect.top + best.pt.y,
         cell_id: best.f.properties.cell_id,
         center: [Number(center.lat.toFixed(2)), Number(center.lng.toFixed(2))],
       };
@@ -207,7 +207,8 @@ async function main() {
   await page.waitForTimeout(400);
   const mobClick = await page.evaluate(() => {
     const m = window.map;
-    const feats = m.queryRenderedFeatures([[30, 80], [360, 720]], { layers: ['rail-lines-solid'] });
+    const rect = m.getCanvas().getBoundingClientRect();
+    const feats = m.queryRenderedFeatures([[30, 80], [360, 680]], { layers: ['rail-lines-solid'] });
     for (const f of feats) {
       const coords = f.geometry.type === 'LineString' ? f.geometry.coordinates : f.geometry.coordinates[0];
       if (!coords || coords.length === 0) continue;
@@ -216,9 +217,9 @@ async function main() {
       const b = coords[Math.min(i + 1, coords.length - 1)];
       const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const pt = m.project(mid);
-      if (pt.x < 30 || pt.x > 360 || pt.y < 80 || pt.y > 720) continue;
+      if (pt.x < 30 || pt.x > 360 || pt.y < 80 || pt.y > 680) continue;
       const hits = m.queryRenderedFeatures([pt.x, pt.y], { layers: ['rail-lines-solid'] });
-      if (hits.length) return { x: pt.x, y: pt.y };
+      if (hits.length) return { x: rect.left + pt.x, y: rect.top + pt.y };
     }
     return null;
   });
@@ -232,36 +233,35 @@ async function main() {
   }
   console.log('[PASS] 4. Mobile (390x844) drawer collapse/expand & popup fit');
 
-  // 5. Operational Risk Dashboard (Live Sync, Top 5/10, DEMO HOT) & 3D Zone Focus
+  // 5. Dedicated Operations Dashboard Page (Top 5/10, Sync Now, DEMO HOT) -> Map 3D Zone Focus Handoff
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(300);
-  if (await page.locator('#sidebar-expand-btn').isVisible()) {
-    await page.click('#sidebar-expand-btn');
-  }
-  await page.click('#dashboard-toggle-btn');
-  assert(await page.locator('#risk-dashboard').isVisible(), 'Risk Dashboard should open');
-  assert((await page.locator('#dash-ranking-list .rank-card').count()) === 5, 'Default Top 5 should render 5 cards');
+  await page.click('#nav-dashboard');
+  await page.waitForURL('**/dashboard.html*', { timeout: 10000 });
+  await page.waitForSelector('#dash-ranking-tbody tr', { timeout: 15000 });
+  assert((await page.locator('#dash-ranking-tbody tr').count()) === 5, 'Default Top 5 should render 5 rows');
 
   await page.click('#btn-top-10');
-  assert((await page.locator('#dash-ranking-list .rank-card').count()) === 10, 'Top 10 should render 10 cards');
+  assert((await page.locator('#dash-ranking-tbody tr').count()) === 10, 'Top 10 should render 10 rows');
   await page.click('#btn-top-5');
 
-  // Test manual Sync Now re-fetch
+  // Test manual Sync Now re-fetch on Dashboard page
   const syncRespPromise = page.waitForResponse((r) => r.url().includes('forecast.json?t=') && r.status() === 200);
   await page.click('#dashboard-sync-btn');
   await syncRespPromise;
 
-  // Test DEMO HOT + Rail Temp (T_rail) sync in Dashboard
+  // Test DEMO HOT + Rail Temp (T_rail) sync on Dashboard page
   await page.click('#demo-toggle-btn');
   await page.click('#btn-rail-temp');
   const critCountDemo = parseInt((await page.locator('#kpi-critical-val').textContent()) || '0', 10);
   assert(critCountDemo > 0, `Expected non-zero Critical CWR cells in DEMO HOT, got ${critCountDemo}`);
 
-  // Test Focus 3D from Top-1 card -> verify 3D extrusion + pitch + HUD + Reset 3D View
-  await page.locator('#dash-ranking-list .focus-3d-btn').first().click();
-  await page.waitForTimeout(1200);
+  // Test Focus 3D -> Map page deep-link handoff + 3D extrusion + pitch + HUD + Reset 3D View
+  await page.locator('#dash-ranking-tbody .focus-3d-btn').first().click();
+  await page.waitForURL('**/?focus_cell=*', { timeout: 10000 });
+  await page.waitForSelector('#zone-focus-hud', { state: 'visible', timeout: 15000 });
+  await page.waitForTimeout(1300);
   await page.waitForFunction(() => window.map && !window.map.isMoving(), { timeout: 10000 });
-  await page.waitForTimeout(250);
   const state3D = await page.evaluate(() => {
     const m = window.map;
     const srcFeats = m.querySourceFeatures('focus-zone-3d-source').length;
@@ -271,12 +271,10 @@ async function main() {
   });
   assert(state3D.pitch > 40, `Expected pitched 3D camera (>40 deg), got ${state3D.pitch}`);
   assert(state3D.hasExtrusionLayer && (state3D.srcFeats > 0 || state3D.renderedOutline > 0), `Expected 3D zone features, got ${JSON.stringify(state3D)}`);
-  assert(await page.locator('#zone-focus-hud').isVisible(), '3D Zone Focus HUD should be visible');
 
   await page.click('#reset-3d-btn');
   await page.waitForTimeout(1100);
   await page.waitForFunction(() => window.map && !window.map.isMoving(), { timeout: 10000 });
-  await page.waitForTimeout(250);
   const resetState = await page.evaluate(() => {
     const m = window.map;
     const srcFeats = m.querySourceFeatures('focus-zone-3d-source').length;
@@ -288,10 +286,9 @@ async function main() {
   assert(!(await page.locator('#zone-focus-hud').isVisible()), '3D Zone Focus HUD should hide after reset');
 
   await page.click('#demo-toggle-btn'); // EXIT DEMO
-  await page.click('#dashboard-close-btn');
   console.log(
-    `[PASS] 5. Live-Synced Risk Dashboard (Top 5/10, Sync Now, DEMO CWR=${critCountDemo} crit) & ` +
-      `3D Zone Focus (pitch=${state3D.pitch.toFixed(1)}°, reset=${resetState.pitch.toFixed(1)}°)`
+    `[PASS] 5. Dedicated Dashboard Page (Top 5/10, Sync Now, DEMO CWR=${critCountDemo} crit) -> ` +
+      `Map 3D Focus Handoff (pitch=${state3D.pitch.toFixed(1)}°, reset=${resetState.pitch.toFixed(1)}°)`
   );
 
   await browser.close();
