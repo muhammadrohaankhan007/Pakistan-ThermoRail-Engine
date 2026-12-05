@@ -1,16 +1,12 @@
 # Pakistan-ThermoRail-Engine
 
-A web map and live thermal risk monitoring engine for Pakistan's railway network, pairing **All-Pakistan 1991–2020 ERA5 climatological anomaly Z-scores** with a **Physical Rail Steel Temperature ($T_{\text{rail}}$) & CWR Thermal Stress Proxy**.
+A web map and heat-exposure monitoring prototype for Pakistan's railway network, pairing **All-Pakistan 1991–2020 ERA5 climatological anomaly Z-scores** with an experimental **Modeled Rail Steel Temperature ($T_{\text{rail}}$) Estimate**.
 
 ## What It Does
 - Ingests Pakistan railway track alignments from OpenStreetMap, segmented into ~1 km pieces (**10,216 segments** across **4,158 continuous OSM ways**, mapped to **787 cells** nationwide).
 - Computes live 7-day operational risk across **two complementary analytical layers**:
   1. **All-Pakistan 1991–2020 ERA5 Z-Score Engine (787 / 787 Cells, 0 Fallback):** Location-specific daily mean Z-scores ($Z = \frac{T_{\text{forecast, mean}} - \mu}{\sigma}$) calculated against 30-year day-of-year normal baselines ($\pm 7$-day circular moving window) across **820 0.25° ERA5 grid points** (`G001`–`G702` Punjab base + `G703`–`G820` Sindh, Balochistan, KP, and Islamabad extension). Gated by a seasonal **Heat Risk Gate** ($\text{GATE\_C} = 3.0^\circ\text{C}$): alerts require forecast daily mean to reach within $3.0^\circ\text{C}$ of the grid point's historical May–June 95th percentile daily mean.
-  2. **Physical Rail Steel Temperature ($T_{\text{rail}}$) & CWR Thermal Stress Proxy:** Estimates daily peak rail head steel temperature using a steady-state solar + wind energy-balance uplift over forecast daily max air temperature ($\Delta T_{\text{solar,wind}}$ bounded to $0^\circ\text{C}\text{–}22^\circ\text{C}$, with an empirical fallback if radiation/wind is null) and evaluates compressive thermal uplift against a $40.0^\circ\text{C}$ hot-climate South Asian broad-gauge CWR neutral reference:
-     - `normal_thermal`: $T_{\text{rail}} < 50^\circ\text{C}$ ($\Delta T < +10^\circ\text{C}$)
-     - `watch_cwr`: $T_{\text{rail}} \ge 50^\circ\text{C}$ ($\Delta T \ge +10^\circ\text{C}$)
-     - `high_cwr_stress`: $T_{\text{rail}} \ge 58^\circ\text{C}$ ($\Delta T \ge +18^\circ\text{C}$)
-     - `critical_cwr_stress`: $T_{\text{rail}} \ge 65^\circ\text{C}$ ($\Delta T \ge +25^\circ\text{C}$)
+  2. **Modeled Rail Steel Temperature ($T_{\text{rail}}$) Estimate (formula not sourced):** Estimates daily peak rail head steel temperature using a steady-state solar + wind energy-balance uplift over forecast daily max air temperature ($\Delta T_{\text{solar,wind}}$ bounded to $0^\circ\text{C}\text{–}22^\circ\text{C}$, with an empirical fallback if radiation/wind is null). The front-end displays $T_{\text{rail}}$ on a **continuous temperature ramp** without named or numeric cut-off thresholds, because no citable Pakistan Railways standard is available in this repository for rail-temperature thresholds or neutral temperature.
 
 ## Statistical & Scientific Validation
 - **Unified All-Pakistan 1991–2020 Baselines:** 820 0.25° ERA5 grid points (`pakistan_grid_point_baselines.parquet`, 300,120 rows; `pakistan_grid_point_gate_p95.csv`) built via `scripts/build_all_pakistan_baselines.py` with zero NaNs and physically consistent regional gradients (e.g., June 14 daily mean: Sibi $38.4^\circ\text{C}$, Jacobabad $36.9^\circ\text{C}$, Sukkur $36.5^\circ\text{C}$, Lahore $33.6^\circ\text{C}$, Peshawar $32.3^\circ\text{C}$, coastal Karachi $30.8^\circ\text{C}$, highland Quetta $28.0^\circ\text{C}$).
@@ -20,7 +16,7 @@ A web map and live thermal risk monitoring engine for Pakistan's railway network
   - $Z \ge 2.0$ (Strong Anomaly): 1.75% (Theoretical normal: 2.28%)
   - $Z \ge 1.2$ (Elevated Anomaly): 13.35% (Theoretical normal: 11.51%)
   - $Z < 0.5$ (Near Normal): 63.17% (Theoretical normal: 69.15%)
-- **Physics Unit Tests (`scripts/test_rail_temp_physics.py`):** 7/7 tests pass across December winter, moderate/intense summer, extreme June Jacobabad heatwave ($T_{\text{rail}} = 66.9^\circ\text{C}$ → `critical_cwr_stress`), wind cooling monotonicity, and null-input fallbacks.
+- **Physics Unit Tests (`scripts/test_rail_temp_physics.py`):** 7/7 tests pass across December winter, moderate/intense summer, June Jacobabad heatwave ($T_{\text{rail}} = 66.9^\circ\text{C}$ modeled estimate), wind cooling monotonicity, and null-input fallbacks.
 
 ## Operational Pipeline Architecture
 - **Static Network:** `web/public/data/pk_rail_heat_v2.geojson` (~8.5 MB, 10,216 LineString features).
@@ -31,11 +27,11 @@ A web map and live thermal risk monitoring engine for Pakistan's railway network
   3. `pakistan_grid_points.csv` (820 0.25° ERA5 grid point coordinates)
   4. `cell_grid_mapping.csv` (787 cell centroids mapped to `G001`–`G820`, 100% covered)
   5. `requirements.txt` (Python runtime dependencies including `psutil`)
-- **Front-End Map (`web/`):** MapLibre GL JS dark-glassmorphism interface with OpenFreeMap Positron basemap, dual operational modes (`Forecast (7-Day)` & `Rail Temp (T_rail)`), historical P95 layers, corridor quick-jump navigation, mobile sidebar collapse drawer, `DEMO HOT` summer simulation, and dual-layer track popups.
+- **Front-End Map & Dashboard (`web/`):** MapLibre GL JS interface with OpenFreeMap Positron basemap, forecast anomaly and continuous modeled rail-temp ($T_{\text{rail}}$) lenses, historical P95 layers, corridor quick-jump navigation, synthetic heatwave simulation mode, and track popups.
 
 ## Limits & Operational Disclaimers
 - Statistical Z-scores denote climatological deviations relative to 1991–2020 normal, not deterministic track-failure thresholds.
-- $T_{\text{rail}}$ is a modeled steel surface proxy assuming standard dark oxidized rail emissivity ($\alpha = 0.80$) on unshaded ballast against a $40^\circ\text{C}$ reference neutral temperature; it is **not** a substitute for in-situ trackside rail thermometers or local destressing records.
+- $T_{\text{rail}}$ is a modeled steel surface estimate (formula not sourced from a cited railway standard) assuming dark oxidized steel ($\alpha = 0.80$) on unshaded ballast; it is **not** a substitute for in-situ trackside rail thermometers or local destressing records.
 - Do not rely on this system as a deterministic safety-critical railway signaling system.
 
 ## Credits & Licensing

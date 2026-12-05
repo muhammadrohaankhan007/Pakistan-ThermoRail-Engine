@@ -4,7 +4,9 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { TRANSLATIONS, applyDocumentDirection, getStoredLang, setStoredLang } from './i18n.js';
 import { initOpsConsole, recordAuthorizedActivity } from './opsConsole.js';
 import {
+  computeHistoricalTierLabels,
   formatForecastFreshness,
+  getContinuousRailTempColor,
   getStoredDemo,
   getStoredMode,
   setStoredDemo,
@@ -14,10 +16,13 @@ import {
 setWorkerUrl(workerUrl);
 
 let activeLang = getStoredLang();
+let dynamicHistLabels = { en: {}, ur: {} };
 function t(key) {
   return (TRANSLATIONS[activeLang] && TRANSLATIONS[activeLang][key]) || TRANSLATIONS.en[key] || key;
 }
-function tTier(tierKey) {
+function tTier(tierKey, mode = activeProp) {
+  const dyn = dynamicHistLabels[activeLang]?.[mode]?.[tierKey];
+  if (dyn) return dyn;
   return (TRANSLATIONS[activeLang]?.tiers?.[tierKey]) || (TIER_META[tierKey]?.label) || tierKey;
 }
 
@@ -65,54 +70,54 @@ const TIER_META = {
     code: 4
   },
 
-  // Modeled Rail Steel Temp (T_rail) Bands
+  // Modeled Rail Steel Temp (T_rail) uses a continuous ramp (no unsourced cut-offs)
   critical_cwr_stress: {
-    label: '≥65°C (modeled estimate)',
-    short: '≥65°C (modeled)',
-    color: '#ef4444',
+    label: 'Modeled estimate',
+    short: 'Modeled',
+    color: '#991b1b',
     code: 1
   },
   high_cwr_stress: {
-    label: '58–64.9°C (modeled estimate)',
-    short: '58–64.9°C (modeled)',
-    color: '#f97316',
+    label: 'Modeled estimate',
+    short: 'Modeled',
+    color: '#ea580c',
     code: 2
   },
   watch_cwr: {
-    label: '50–57.9°C (modeled estimate)',
-    short: '50–57.9°C (modeled)',
-    color: '#eab308',
+    label: 'Modeled estimate',
+    short: 'Modeled',
+    color: '#d97706',
     code: 3
   },
   normal_thermal: {
-    label: '<50°C (modeled estimate)',
-    short: '<50°C (modeled)',
+    label: 'Modeled estimate',
+    short: 'Modeled',
     color: '#64748b',
     code: 4
   },
 
-  // Historical Exposure Tiers (Network rank bands by track-km share)
+  // Historical Exposure Tiers (labels computed dynamically from track-km shares at load time)
   extreme: {
-    label: 'Highest 5%',
-    short: 'Highest 5%',
+    label: 'Highest share',
+    short: 'Highest share',
     color: '#ef4444',
     code: 1
   },
   high: {
-    label: 'Next 15%',
-    short: 'Next 15%',
+    label: 'Next share',
+    short: 'Next share',
     color: '#f97316',
     code: 2
   },
   elevated: {
-    label: 'Next 30%',
-    short: 'Next 30%',
+    label: 'Next share',
+    short: 'Next share',
     color: '#eab308',
     code: 3
   },
   moderate: {
-    label: 'Lower 50%',
-    short: 'Lower 50%',
+    label: 'Lower share',
+    short: 'Lower share',
     color: '#64748b',
     code: 4
   }
@@ -294,7 +299,42 @@ function renderFilterControls(onFilterChange) {
     }
   }
 
+  const subEl = document.querySelector('.section-subtitle');
+  if (subEl) {
+    subEl.style.display = activeProp === 'rail_stress_tier' ? 'none' : '';
+  }
+
   container.innerHTML = '';
+
+  if (activeProp === 'rail_stress_tier') {
+    let minT = Infinity;
+    let maxT = -Infinity;
+    if (rawGeojsonData && Array.isArray(rawGeojsonData.features)) {
+      for (const feat of rawGeojsonData.features) {
+        const v = feat.properties?.peak_rail_temp_c;
+        if (v != null && Number.isFinite(Number(v))) {
+          const n = Number(v);
+          if (n < minT) minT = n;
+          if (n > maxT) maxT = n;
+        }
+      }
+    }
+    const rangeStr = Number.isFinite(minT) && Number.isFinite(maxT)
+      ? `Current network range: ${minT.toFixed(1)}°C – ${maxT.toFixed(1)}°C`
+      : 'Continuous modeled steel temperature scale';
+    container.innerHTML = `
+      <div style="padding: 6px 2px;">
+        <div style="height: 12px; border-radius: 3px; background: linear-gradient(90deg, #64748b 0%, #d97706 33%, #ea580c 67%, #991b1b 100%); border: 1px solid #cbd5e1;"></div>
+        <div style="display: flex; justify-content: space-between; font-size: 11px; color: #475569; margin-top: 4px;">
+          <span>25°C</span><span>40°C</span><span>55°C</span><span>70°C</span>
+        </div>
+        <div style="font-size: 11px; color: #334155; margin-top: 6px;">${escapeHtml(rangeStr)}</div>
+        <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Modeled estimate (formula not sourced); no cut-off thresholds.</div>
+      </div>
+    `;
+    return;
+  }
+
   const currentTiers = getActiveTierList();
 
   for (const tier of currentTiers) {
@@ -322,7 +362,7 @@ function renderFilterControls(onFilterChange) {
 
     const label = document.createElement('span');
     label.className = 'filter-label';
-    label.textContent = tTier(tier);
+    label.textContent = tTier(tier, activeProp);
 
     const count = document.createElement('span');
     count.className = 'filter-count';
@@ -348,6 +388,44 @@ function renderSummary() {
     labelEl.textContent = MODE_NAMES[activeProp] || activeProp;
   }
 
+  if (activeProp === 'rail_stress_tier') {
+    const vals = [];
+    let totalKm = 0;
+    if (rawGeojsonData && Array.isArray(rawGeojsonData.features)) {
+      for (const feat of rawGeojsonData.features) {
+        totalKm += Number(feat.properties?.length_km) || 0;
+        const v = feat.properties?.peak_rail_temp_c;
+        if (v != null && Number.isFinite(Number(v))) vals.push(Number(v));
+      }
+    }
+    vals.sort((a, b) => a - b);
+    const minT = vals.length ? `${vals[0].toFixed(1)}°C` : '—';
+    const medT = vals.length ? `${vals[Math.floor(vals.length / 2)].toFixed(1)}°C` : '—';
+    const maxT = vals.length ? `${vals[vals.length - 1].toFixed(1)}°C` : '—';
+    container.innerHTML = `
+      <table class="summary-table">
+        <thead>
+          <tr>
+            <th>Modeled T<sub>rail</sub> Statistic</th>
+            <th class="col-num">Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Min estimate</td><td class="col-num">${minT}</td></tr>
+          <tr><td>Median estimate</td><td class="col-num">${medT}</td></tr>
+          <tr><td>Max estimate</td><td class="col-num">${maxT}</td></tr>
+        </tbody>
+        <tfoot>
+          <tr>
+            <th>Total Track</th>
+            <th class="col-num">${totalKm.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</th>
+          </tr>
+        </tfoot>
+      </table>
+    `;
+    return;
+  }
+
   const currentTiers = getActiveTierList();
   const totals = totalsByMode[activeProp];
   const totalKm = totals.total || 0;
@@ -362,7 +440,7 @@ function renderSummary() {
       <tr>
         <td>
           <span class="color-swatch" style="background-color: ${meta.color}; display: inline-block; vertical-align: middle; margin-right: 6px;"></span>
-          ${escapeHtml(tTier(tier))}
+          ${escapeHtml(tTier(tier, activeProp))}
         </td>
         <td class="col-num">${km.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</td>
         <td class="col-num">${pct}%</td>
@@ -573,6 +651,7 @@ async function initApp() {
       const [geojsonData, forecastData] = await Promise.all([geojsonPromise, forecastPromise]);
       rawGeojsonData = geojsonData;
       rawForecastData = forecastData;
+      dynamicHistLabels = computeHistoricalTierLabels(geojsonData);
 
       // 2. Client-side memory join: join forecast.json by cell_id
       restoreRealForecast(geojsonData, forecastData);
@@ -620,8 +699,8 @@ async function initApp() {
           timeEl.textContent = parsed.label;
         }
         if (staleBanner) {
-          if (parsed.hoursOld > 48) {
-            staleBanner.textContent = `Forecast data may be out of date (updated ${Math.round(parsed.hoursOld)} h ago).`;
+          if (parsed.hoursOld > 36) {
+            staleBanner.textContent = `${t('staleBannerPrefix')} (${parsed.ageStr}).`;
             staleBanner.style.display = 'block';
           } else {
             staleBanner.textContent = '';
@@ -631,7 +710,7 @@ async function initApp() {
       }
       updateForecastTimestampAndStaleness(forecastData.metadata?.generated_at);
 
-      // 4. Check Near-Normal State
+      // 4. Check Near-Normal / Continuous Modeled State
       function updateAllClearBanner() {
         const allClearBanner = document.getElementById('all-clear-banner');
         if (!allClearBanner) return;
@@ -648,16 +727,23 @@ async function initApp() {
             allClearBanner.style.display = 'none';
           }
         } else if (activeProp === 'rail_stress_tier') {
-          const stressKm = (totalsByMode.rail_stress_tier.critical_cwr_stress || 0) +
-            (totalsByMode.rail_stress_tier.high_cwr_stress || 0) +
-            (totalsByMode.rail_stress_tier.watch_cwr || 0);
-
-          if (stressKm === 0) {
-            allClearBanner.innerHTML = `<strong>Modeled peak rail steel estimates are below 50°C across all segments.</strong><br>Modeled estimate only; not an in-situ track thermometer.`;
-            allClearBanner.style.display = 'block';
-          } else {
-            allClearBanner.style.display = 'none';
+          let minT = Infinity;
+          let maxT = -Infinity;
+          if (rawGeojsonData && Array.isArray(rawGeojsonData.features)) {
+            for (const f of rawGeojsonData.features) {
+              const v = f.properties?.peak_rail_temp_c;
+              if (v != null && Number.isFinite(Number(v))) {
+                const n = Number(v);
+                if (n < minT) minT = n;
+                if (n > maxT) maxT = n;
+              }
+            }
           }
+          const rangeText = Number.isFinite(minT) && Number.isFinite(maxT)
+            ? `${minT.toFixed(1)}°C to ${maxT.toFixed(1)}°C`
+            : 'available cells';
+          allClearBanner.innerHTML = `<strong>Modeled peak rail steel estimates range from ${rangeText}.</strong><br>Continuous modeled estimate (formula not sourced); not an in-situ track thermometer.`;
+          allClearBanner.style.display = 'block';
         } else {
           allClearBanner.style.display = 'none';
         }
@@ -672,16 +758,18 @@ async function initApp() {
 
       // 5. Layer Filter Updates
       function updateLayerFilter() {
-        const currentTiers = getActiveTierList();
-        const activeTiers = currentTiers.filter(tier => checkboxState[tier]);
+        let filterExp = null;
+        if (activeProp !== 'rail_stress_tier') {
+          const currentTiers = getActiveTierList();
+          const activeTiers = currentTiers.filter(tier => checkboxState[tier]);
 
-        let filterExp;
-        if (activeTiers.length === 0) {
-          filterExp = ['==', ['literal', 1], 2];
-        } else if (activeTiers.length === currentTiers.length) {
-          filterExp = null;
-        } else {
-          filterExp = ['in', ['get', activeProp], ['literal', activeTiers]];
+          if (activeTiers.length === 0) {
+            filterExp = ['==', ['literal', 1], 2];
+          } else if (activeTiers.length === currentTiers.length) {
+            filterExp = null;
+          } else {
+            filterExp = ['in', ['get', activeProp], ['literal', activeTiers]];
+          }
         }
 
         if (map.getLayer('rail-lines-solid')) {
@@ -692,8 +780,24 @@ async function initApp() {
         }
       }
 
-      // 6. Layer Color Updates
+      // 6. Layer Color Updates (Continuous ramp for modeled T_rail, banded match for forecast/historical)
       function buildTierColorExpression(propName) {
+        if (propName === 'rail_stress_tier') {
+          return [
+            'case',
+            ['has', 'peak_rail_temp_c'],
+            [
+              'interpolate',
+              ['linear'],
+              ['coalesce', ['to-number', ['get', 'peak_rail_temp_c']], 25],
+              25, '#64748b',
+              40, '#d97706',
+              55, '#ea580c',
+              70, '#991b1b'
+            ],
+            '#64748b'
+          ];
+        }
         return [
           'match',
           ['get', propName],
@@ -701,11 +805,6 @@ async function initApp() {
           'elevated_anomaly', TIER_COLORS.elevated_anomaly,
           'mild_anomaly', TIER_COLORS.mild_anomaly,
           'near_normal', TIER_COLORS.near_normal,
-
-          'critical_cwr_stress', TIER_COLORS.critical_cwr_stress,
-          'high_cwr_stress', TIER_COLORS.high_cwr_stress,
-          'watch_cwr', TIER_COLORS.watch_cwr,
-          'normal_thermal', TIER_COLORS.normal_thermal,
 
           'extreme', TIER_COLORS.extreme,
           'high', TIER_COLORS.high,
@@ -1000,8 +1099,12 @@ async function initApp() {
         const defaultTier = activeProp === 'rail_stress_tier' ? 'normal_thermal' : (activeProp === 'forecast_tier' ? 'near_normal' : 'moderate');
         const currentTier = p[activeProp] || defaultTier;
         const [lng, lat] = getFeatureMidpoint(feature);
-        const zoneColor = get3DZoneColor(currentTier);
-        const zoneHeight = get3DZoneHeightMeters(currentTier);
+        const zoneColor = activeProp === 'rail_stress_tier'
+          ? getContinuousRailTempColor(p.peak_rail_temp_c)
+          : get3DZoneColor(currentTier);
+        const zoneHeight = activeProp === 'rail_stress_tier'
+          ? Math.round(650 + Math.max(0, Math.min(45, (Number(p.peak_rail_temp_c) || 25) - 25)) * 25)
+          : get3DZoneHeightMeters(currentTier);
 
         const zoneSrc = map.getSource('focus-zone-3d-source');
         if (zoneSrc) {
@@ -1086,8 +1189,12 @@ async function initApp() {
         const defaultTier = activeProp === 'rail_stress_tier' ? 'normal_thermal' : (activeProp === 'forecast_tier' ? 'near_normal' : 'moderate');
         const currentTier = p[activeProp] || defaultTier;
         const meta = TIER_META[currentTier] || { label: currentTier, color: '#64748b' };
-        const tierColor = meta.color;
-        const tierLabel = tTier(currentTier);
+        const tierColor = activeProp === 'rail_stress_tier'
+          ? getContinuousRailTempColor(p.peak_rail_temp_c)
+          : meta.color;
+        const tierLabel = activeProp === 'rail_stress_tier'
+          ? (p.peak_rail_temp_c != null ? `${Number(p.peak_rail_temp_c).toFixed(1)}°C (modeled)` : 'Modeled estimate')
+          : tTier(currentTier, activeProp);
 
         // Engine Details & Badging
         const isFallback = p.forecast_engine === 'fallback';
@@ -1107,7 +1214,6 @@ async function initApp() {
 
           const railTempStr = p.peak_rail_temp_c != null ? `${Number(p.peak_rail_temp_c).toFixed(1)} \u00b0C` : '\u2014';
           const upliftStr = p.rail_temp_uplift_c != null ? `+${Number(p.rail_temp_uplift_c).toFixed(1)} \u00b0C` : '\u2014';
-          const cwrLabel = tTier(p.rail_stress_tier || 'normal_thermal');
 
           metricsHtml = `
             <span class="popup-section-heading">Statistical Climatology (1991–2020 ERA5)</span>
@@ -1121,13 +1227,11 @@ async function initApp() {
             <span class="popup-val">${peakDayStr}</span>
             <span class="popup-key">Nearest Grid Point:</span>
             <span class="popup-val">${gridPointStr}</span>
-            <span class="popup-section-heading">Modeled Rail Steel Temp (T<sub>rail</sub> — modeled estimate)</span>
+            <span class="popup-section-heading">Modeled Rail Steel Temp (T<sub>rail</sub> — formula not sourced)</span>
             <span class="popup-key">Peak Rail Steel Temp (modeled):</span>
             <span class="popup-val z-score-val">${railTempStr}</span>
             <span class="popup-key">Solar + Wind Uplift (modeled):</span>
             <span class="popup-val">${upliftStr}</span>
-            <span class="popup-key">Modeled Temp Band:</span>
-            <span class="popup-val">${escapeHtml(cwrLabel)}</span>
           `;
         } else {
           // Historical Baseline Metrics
@@ -1400,7 +1504,7 @@ async function initApp() {
         const peakLabelEl = document.getElementById('kpi-peak-label');
         if (critLabelEl) critLabelEl.textContent = activeProp === 'rail_stress_tier' ? tTier('critical_cwr_stress') : tTier(activeProp === 'forecast_tier' ? 'strong_anomaly' : 'extreme');
         if (highLabelEl) highLabelEl.textContent = activeProp === 'rail_stress_tier' ? tTier('high_cwr_stress') : tTier(activeProp === 'forecast_tier' ? 'elevated_anomaly' : 'high');
-        if (peakLabelEl) peakLabelEl.textContent = activeProp === 'rail_stress_tier' ? 'Peak T_rail (modeled)' : (activeProp === 'forecast_tier' ? 'Peak Z-score (modeled)' : 'Peak Combined Score (0–1)');
+        if (peakLabelEl) peakLabelEl.textContent = activeProp === 'rail_stress_tier' ? 'Max T_rail (modeled)' : (activeProp === 'forecast_tier' ? 'Peak Z-score (modeled)' : 'Highest relative rank score');
 
         const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
         setEl('kpi-critical-val', String(criticalCells));

@@ -15,16 +15,87 @@ export const TIER_META = {
   mild_anomaly: { label: 'Slightly above normal', short: 'Slightly above normal', color: '#a16207', code: 3 },
   near_normal: { label: 'Near normal', short: 'Near normal', color: '#475569', code: 4 },
 
-  critical_cwr_stress: { label: '≥65°C (modeled estimate)', short: '≥65°C (modeled)', color: '#b91c1c', code: 1 },
-  high_cwr_stress: { label: '58–64.9°C (modeled estimate)', short: '58–64.9°C (modeled)', color: '#b45309', code: 2 },
-  watch_cwr: { label: '50–57.9°C (modeled estimate)', short: '50–57.9°C (modeled)', color: '#a16207', code: 3 },
-  normal_thermal: { label: '<50°C (modeled estimate)', short: '<50°C (modeled)', color: '#475569', code: 4 },
+  // Modeled T_rail uses a continuous ramp (no unsourced cut-offs); keys retained only for backward data compatibility
+  critical_cwr_stress: { label: 'Modeled estimate', short: 'Modeled', color: '#991b1b', code: 1 },
+  high_cwr_stress: { label: 'Modeled estimate', short: 'Modeled', color: '#ea580c', code: 2 },
+  watch_cwr: { label: 'Modeled estimate', short: 'Modeled', color: '#d97706', code: 3 },
+  normal_thermal: { label: 'Modeled estimate', short: 'Modeled', color: '#64748b', code: 4 },
 
-  extreme: { label: 'Highest 5%', short: 'Highest 5%', color: '#b91c1c', code: 1 },
-  high: { label: 'Next 15%', short: 'Next 15%', color: '#b45309', code: 2 },
-  elevated: { label: 'Next 30%', short: 'Next 30%', color: '#a16207', code: 3 },
-  moderate: { label: 'Lower 50%', short: 'Lower 50%', color: '#475569', code: 4 },
+  // Historical exposure labels are dynamically computed from GeoJSON track-km shares at load time
+  extreme: { label: 'Highest share', short: 'Highest share', color: '#b91c1c', code: 1 },
+  high: { label: 'Next share', short: 'Next share', color: '#b45309', code: 2 },
+  elevated: { label: 'Next share', short: 'Next share', color: '#a16207', code: 3 },
+  moderate: { label: 'Lower share', short: 'Lower share', color: '#475569', code: 4 },
 };
+
+export const RAIL_TEMP_RAMP_STOPS = [
+  { temp: 25, color: '#64748b' },
+  { temp: 40, color: '#d97706' },
+  { temp: 55, color: '#ea580c' },
+  { temp: 70, color: '#991b1b' },
+];
+
+export function getContinuousRailTempColor(tempC) {
+  if (tempC == null || !Number.isFinite(Number(tempC))) return '#64748b';
+  const v = Number(tempC);
+  const stops = RAIL_TEMP_RAMP_STOPS;
+  if (v <= stops[0].temp) return stops[0].color;
+  if (v >= stops[stops.length - 1].temp) return stops[stops.length - 1].color;
+  for (let i = 0; i < stops.length - 1; i++) {
+    const a = stops[i];
+    const b = stops[i + 1];
+    if (v >= a.temp && v <= b.temp) {
+      const f = (v - a.temp) / (b.temp - a.temp);
+      const parse = (hex) => [
+        parseInt(hex.slice(1, 3), 16),
+        parseInt(hex.slice(3, 5), 16),
+        parseInt(hex.slice(5, 7), 16),
+      ];
+      const ca = parse(a.color);
+      const cb = parse(b.color);
+      const rgb = ca.map((c, idx) => Math.round(c + (cb[idx] - c) * f));
+      return `#${rgb.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+    }
+  }
+  return '#64748b';
+}
+
+/**
+ * Computes exact track-km share labels for historical lenses (`tier_rank`, `tier_air`, `tier_soil`)
+ * directly from GeoJSON features at load time so labels never drift from the underlying data.
+ */
+export function computeHistoricalTierLabels(geojson) {
+  const result = { en: {}, ur: {} };
+  if (!geojson || !Array.isArray(geojson.features)) return result;
+  const histModes = ['tier_rank', 'tier_air', 'tier_soil'];
+  for (const mode of histModes) {
+    const kmByTier = { extreme: 0, high: 0, elevated: 0, moderate: 0 };
+    let totalKm = 0;
+    for (const feat of geojson.features) {
+      const p = feat.properties || {};
+      const km = Number(p.length_km) || 0;
+      const t = p[mode];
+      if (t && kmByTier[t] !== undefined) {
+        kmByTier[t] += km;
+        totalKm += km;
+      }
+    }
+    const pct = (k) => (totalKm > 0 ? ((kmByTier[k] / totalKm) * 100).toFixed(1) : '0.0');
+    result.en[mode] = {
+      extreme: `Highest ${pct('extreme')}%`,
+      high: `Next ${pct('high')}%`,
+      elevated: `Next ${pct('elevated')}%`,
+      moderate: `Lower ${pct('moderate')}%`,
+    };
+    result.ur[mode] = {
+      extreme: `سب سے اوپری ${pct('extreme')}%`,
+      high: `اگلے ${pct('high')}%`,
+      elevated: `اگلے ${pct('elevated')}%`,
+      moderate: `نچلا ${pct('moderate')}%`,
+    };
+  }
+  return result;
+}
 
 export const TIER_COLORS = Object.fromEntries(
   Object.entries(TIER_META).map(([k, v]) => [k, v.color])

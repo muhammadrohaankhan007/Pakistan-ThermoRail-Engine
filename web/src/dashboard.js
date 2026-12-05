@@ -12,8 +12,10 @@ import {
   RAIL_STRESS_TIERS,
   TIER_META,
   applySyntheticHotSpell,
+  computeHistoricalTierLabels,
   escapeHtml,
   formatForecastFreshness,
+  getContinuousRailTempColor,
   getStoredDemo,
   getStoredMode,
   restoreRealForecast,
@@ -27,12 +29,15 @@ let activeLang = getStoredLang();
 let rankLimit = 5;
 let rawGeojsonData = null;
 let rawForecastData = null;
+let dynamicHistLabels = { en: {}, ur: {} };
 
 function t(key) {
   return (TRANSLATIONS[activeLang] && TRANSLATIONS[activeLang][key]) || TRANSLATIONS.en[key] || key;
 }
 
-function tTier(tierKey) {
+function tTier(tierKey, mode = activeProp) {
+  const dyn = dynamicHistLabels[activeLang]?.[mode]?.[tierKey];
+  if (dyn) return dyn;
   return TRANSLATIONS[activeLang]?.tiers?.[tierKey] || TIER_META[tierKey]?.label || tierKey;
 }
 
@@ -49,8 +54,8 @@ function updateTimestampAndStaleness(rawTs) {
   if (!parsed) return;
   if (timeEl) timeEl.textContent = parsed.label;
   if (staleBanner) {
-    if (parsed.hoursOld > 48) {
-      staleBanner.textContent = `Forecast data may be out of date (updated ${Math.round(parsed.hoursOld)} h ago).`;
+    if (parsed.hoursOld > 36) {
+      staleBanner.textContent = `${t('staleBannerPrefix')} (${parsed.ageStr}).`;
       staleBanner.style.display = 'block';
     } else {
       staleBanner.textContent = '';
@@ -151,7 +156,19 @@ function renderDashboardPage() {
     return { ...item, tier, tierCode, numericMetric };
   });
 
-  scored.sort((a, b) => (a.tierCode !== b.tierCode ? a.tierCode - b.tierCode : b.numericMetric - a.numericMetric));
+  if (activeProp === 'rail_stress_tier') {
+    scored.sort((a, b) => b.numericMetric - a.numericMetric);
+  } else {
+    scored.sort((a, b) => (a.tierCode !== b.tierCode ? a.tierCode - b.tierCode : b.numericMetric - a.numericMetric));
+  }
+
+  // Lens-aware ranking title
+  const rankTitleEl = document.getElementById('dash-ranking-title');
+  if (rankTitleEl) {
+    if (activeProp === 'forecast_tier') rankTitleEl.textContent = t('rankingTitleForecast');
+    else if (activeProp === 'rail_stress_tier') rankTitleEl.textContent = t('rankingTitleRailTemp');
+    else rankTitleEl.textContent = t('rankingTitleHistorical');
+  }
 
   // Snapshot / simulation badge & KPIs
   const syncBadge = document.getElementById('dash-sync-badge');
@@ -171,29 +188,58 @@ function renderDashboardPage() {
   setTxt('kpi-uptime-val', `${totalCellsCount - fallbackCellsCount} of ${totalCellsCount}`);
   setTxt('kpi-uptime-sub', `cells have ERA5 baseline (${fallbackCellsCount} fallback)`);
 
+  const peakLabelEl = document.getElementById('kpi-peak-label');
   if (activeProp === 'rail_stress_tier') {
-    setTxt('kpi-critical-label', tTier('critical_cwr_stress'));
-    setTxt('kpi-high-label', tTier('high_cwr_stress'));
-    setTxt('kpi-peak-label', 'Peak T_rail (modeled)');
-  } else if (activeProp === 'forecast_tier') {
-    setTxt('kpi-critical-label', tTier('strong_anomaly'));
-    setTxt('kpi-high-label', tTier('elevated_anomaly'));
-    setTxt('kpi-peak-label', 'Peak Z-score (modeled)');
+    const validTemps = scored
+      .map((s) => s.feature.properties.peak_rail_temp_c)
+      .filter((v) => v != null && Number.isFinite(Number(v)))
+      .map(Number)
+      .sort((a, b) => a - b);
+    const minT = validTemps.length ? validTemps[0] : null;
+    const medT = validTemps.length ? validTemps[Math.floor(validTemps.length / 2)] : null;
+    setTxt('kpi-critical-label', 'Median T_rail (modeled)');
+    setTxt('kpi-critical-val', medT != null ? `${medT.toFixed(1)}°C` : '—');
+    setTxt('kpi-critical-sub', `${validTemps.length} cells (formula not sourced)`);
+    setTxt('kpi-high-label', 'Min T_rail (modeled)');
+    setTxt('kpi-high-val', minT != null ? `${minT.toFixed(1)}°C` : '—');
+    setTxt('kpi-high-sub', 'Lowest cell estimate');
+    setTxt('kpi-peak-label', 'Max T_rail (modeled)');
+    if (peakLabelEl) peakLabelEl.title = 'Highest modeled rail-head steel temperature estimate (formula not sourced; not measured).';
+    setTxt('kpi-peak-val', peakDisplay);
+    setTxt('kpi-peak-sub', peakSub);
   } else {
-    setTxt('kpi-critical-label', tTier('extreme'));
-    setTxt('kpi-high-label', tTier('high'));
-    setTxt('kpi-peak-label', activeProp === 'tier_air' ? 'Peak Air P95' : (activeProp === 'tier_soil' ? 'Peak Ground P95' : 'Peak Combined Score (0–1)'));
+    if (activeProp === 'forecast_tier') {
+      setTxt('kpi-critical-label', tTier('strong_anomaly'));
+      setTxt('kpi-high-label', tTier('elevated_anomaly'));
+      setTxt('kpi-peak-label', 'Peak Z-score (modeled)');
+      if (peakLabelEl) peakLabelEl.title = 'Standard deviations (sigma) above or below the local 1991–2020 daily mean normal.';
+    } else {
+      setTxt('kpi-critical-label', tTier('extreme', activeProp));
+      setTxt('kpi-high-label', tTier('high', activeProp));
+      if (activeProp === 'tier_air') {
+        setTxt('kpi-peak-label', 'Peak Air P95');
+        if (peakLabelEl) peakLabelEl.title = '95th percentile (top 5% hottest days) of historical May–June daily air temperature.';
+      } else if (activeProp === 'tier_soil') {
+        setTxt('kpi-peak-label', 'Peak Ground P95');
+        if (peakLabelEl) peakLabelEl.title = '95th percentile (top 5% hottest days) of historical May–June ground/soil temperature.';
+      } else {
+        setTxt('kpi-peak-label', 'Highest relative rank score');
+        if (peakLabelEl) peakLabelEl.title = 'Relative rank across the network (0–1 scale), not a probability or danger rating.';
+      }
+    }
+    setTxt('kpi-critical-val', String(critCells));
+    setTxt('kpi-critical-sub', `${critKm.toFixed(1)} km`);
+    setTxt('kpi-high-val', String(highCells));
+    setTxt('kpi-high-sub', `${highKm.toFixed(1)} km`);
+    setTxt('kpi-peak-val', peakDisplay);
+    setTxt('kpi-peak-sub', peakSub);
   }
-  setTxt('kpi-critical-val', String(critCells));
-  setTxt('kpi-critical-sub', `${critKm.toFixed(1)} km`);
-  setTxt('kpi-high-val', String(highCells));
-  setTxt('kpi-high-sub', `${highKm.toFixed(1)} km`);
-  setTxt('kpi-peak-val', peakDisplay);
-  setTxt('kpi-peak-sub', peakSub);
   setTxt('active-mode-label', MODE_NAMES[activeProp] || activeProp);
 
   const fallbackNote = document.getElementById('dash-cool-fallback-note');
-  if (fallbackNote) fallbackNote.style.display = critCells + highCells === 0 ? 'block' : 'none';
+  if (fallbackNote) {
+    fallbackNote.style.display = activeProp !== 'rail_stress_tier' && critCells + highCells === 0 ? 'block' : 'none';
+  }
 
   // Render Top 5 / Top 10 Table
   const tbody = document.getElementById('dash-ranking-tbody');
@@ -208,15 +254,21 @@ function renderDashboardPage() {
         const zStr = p.forecast_z != null ? `${Number(p.forecast_z) >= 0 ? '+' : ''}${Number(p.forecast_z).toFixed(2)} σ` : '—';
         const trStr = p.peak_rail_temp_c != null ? `${Number(p.peak_rail_temp_c).toFixed(1)}°C` : '—';
         const focusUrl = `./?focus_cell=${encodeURIComponent(entry.cell_id)}&mode=${encodeURIComponent(activeProp)}&demo=${isDemoMode ? '1' : '0'}`;
+        const badgeColor = activeProp === 'rail_stress_tier'
+          ? getContinuousRailTempColor(p.peak_rail_temp_c)
+          : meta.color;
+        const badgeText = activeProp === 'rail_stress_tier'
+          ? (p.peak_rail_temp_c != null ? `${Number(p.peak_rail_temp_c).toFixed(1)}°C (modeled)` : '—')
+          : tTier(entry.tier, activeProp);
         return `
           <tr>
             <td class="ops-mono"><strong>#${idx + 1}</strong></td>
             <td><strong>${escapeHtml(entry.corridor)}</strong></td>
             <td class="ops-mono">${escapeHtml(entry.cell_id)}${p.grid_point_id ? ` <span class="ops-sub">(${escapeHtml(p.grid_point_id)})</span>` : ''}</td>
-            <td><span class="rank-tier-pill" style="background-color: ${meta.color};">${escapeHtml(tTier(entry.tier))}</span></td>
+            <td><span class="rank-tier-pill" style="background-color: ${badgeColor};">${escapeHtml(badgeText)}</span></td>
             <td class="col-num">${meanStr} / ${maxStr}</td>
             <td class="col-num"><strong>${zStr}</strong></td>
-            <td class="col-num" title="Modeled estimate of peak rail-head steel temperature">${trStr}</td>
+            <td class="col-num" title="Modeled estimate of peak rail-head steel temperature (formula not sourced)">${trStr}</td>
             <td class="col-num">${entry.totalKm.toFixed(1)} km</td>
             <td><a class="focus-3d-btn" href="${focusUrl}">${escapeHtml(t('focus3D'))} →</a></td>
           </tr>
@@ -225,29 +277,57 @@ function renderDashboardPage() {
       .join('');
   }
 
-  // Render Network Exposure Summary Table
+  // Render Network Exposure Summary Table (continuous summary for T_rail, banded share table for forecast/historical)
   const summaryEl = document.getElementById('tier-summary');
   if (summaryEl) {
-    const tiers = getActiveTierList();
-    const rows = tiers
-      .map((tk) => {
-        const meta = TIER_META[tk] || { color: '#475569' };
-        const km = tierKm[tk] || 0;
-        const pct = totalKm > 0 ? ((km / totalKm) * 100).toFixed(1) : '0.0';
-        return `
-          <tr>
-            <td><span class="color-swatch" style="background-color:${meta.color};display:inline-block;vertical-align:middle;margin-right:6px;"></span>${escapeHtml(tTier(tk))}</td>
-            <td class="col-num">${km.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</td>
-            <td class="col-num">${pct}%</td>
-          </tr>`;
-      })
-      .join('');
-    summaryEl.innerHTML = `
-      <table class="data-table">
-        <thead><tr><th>Relative Band</th><th class="col-num">Track Length</th><th class="col-num">Network Share</th></tr></thead>
-        <tbody>${rows}</tbody>
-        <tfoot><tr><th>Total</th><th class="col-num">${totalKm.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</th><th class="col-num">100.0%</th></tr></tfoot>
-      </table>`;
+    if (activeProp === 'rail_stress_tier') {
+      const validTemps = scored
+        .map((s) => s.feature.properties.peak_rail_temp_c)
+        .filter((v) => v != null && Number.isFinite(Number(v)))
+        .map(Number)
+        .sort((a, b) => a - b);
+      const minT = validTemps.length ? `${validTemps[0].toFixed(1)}°C` : '—';
+      const medT = validTemps.length ? `${validTemps[Math.floor(validTemps.length / 2)].toFixed(1)}°C` : '—';
+      const maxT = validTemps.length ? `${validTemps[validTemps.length - 1].toFixed(1)}°C` : '—';
+      summaryEl.innerHTML = `
+        <div style="margin-bottom: 10px;">
+          <div style="height: 12px; border-radius: 3px; background: linear-gradient(90deg, #64748b 0%, #d97706 33%, #ea580c 67%, #991b1b 100%); border: 1px solid #cbd5e1;"></div>
+          <div style="display: flex; justify-content: space-between; font-size: 11px; color: #475569; margin-top: 4px;">
+            <span>25°C</span><span>40°C</span><span>55°C</span><span>70°C (modeled)</span>
+          </div>
+          <p class="ops-sub" style="margin-top: 6px;">Continuous modeled rail steel temperature ramp (no cut-off thresholds; formula not sourced).</p>
+        </div>
+        <table class="data-table">
+          <thead><tr><th>Modeled T<sub>rail</sub> Statistic</th><th class="col-num">Value</th></tr></thead>
+          <tbody>
+            <tr><td>Network Minimum</td><td class="col-num">${minT}</td></tr>
+            <tr><td>Network Median</td><td class="col-num">${medT}</td></tr>
+            <tr><td>Network Maximum</td><td class="col-num">${maxT}</td></tr>
+            <tr><td>Total Monitored Track</td><td class="col-num">${totalKm.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</td></tr>
+          </tbody>
+        </table>`;
+    } else {
+      const tiers = getActiveTierList();
+      const rows = tiers
+        .map((tk) => {
+          const meta = TIER_META[tk] || { color: '#475569' };
+          const km = tierKm[tk] || 0;
+          const pct = totalKm > 0 ? ((km / totalKm) * 100).toFixed(1) : '0.0';
+          return `
+            <tr>
+              <td><span class="color-swatch" style="background-color:${meta.color};display:inline-block;vertical-align:middle;margin-right:6px;"></span>${escapeHtml(tTier(tk, activeProp))}</td>
+              <td class="col-num">${km.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</td>
+              <td class="col-num">${pct}%</td>
+            </tr>`;
+        })
+        .join('');
+      summaryEl.innerHTML = `
+        <table class="data-table">
+          <thead><tr><th>Relative Band</th><th class="col-num">Track Length</th><th class="col-num">Network Share</th></tr></thead>
+          <tbody>${rows}</tbody>
+          <tfoot><tr><th>Total</th><th class="col-num">${totalKm.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</th><th class="col-num">100.0%</th></tr></tfoot>
+        </table>`;
+    }
   }
 }
 
@@ -307,6 +387,7 @@ async function bootDashboard() {
   ]);
   rawGeojsonData = await gjResp.json();
   rawForecastData = await fcResp.json();
+  dynamicHistLabels = computeHistoricalTierLabels(rawGeojsonData);
 
   if (isDemoMode) applySyntheticHotSpell(rawGeojsonData);
   else restoreRealForecast(rawGeojsonData, rawForecastData);
