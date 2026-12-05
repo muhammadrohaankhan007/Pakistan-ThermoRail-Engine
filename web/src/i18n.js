@@ -14,6 +14,50 @@ export const TRANSLATIONS = {
     viewFullSummaryLink: 'Full network summary on Operations Dashboard →',
     railTempExpTag: 'Experimental — formula not sourced',
     railTempScaleNote: 'Colour scale only, not thresholds.',
+    loadingTitle: 'Loading Pakistan rail network data…',
+    loadingSub: 'Fetching 10,216 track segments and 787-cell forecast snapshot.',
+    errorLoadTitle: 'Unable to load forecast or rail network data.',
+    retryBtn: 'Retry',
+    opsLocalOnly: 'Operations console is only available when the local backend is running.',
+    localGovTitle: 'Local Governance, Audit & Backups',
+    localGovDesc: 'Local SQLite backend (backend/server.py, local deployment only) tracks Admin-provisioned accounts, security audit trails, authorized user activity, endpoint reachability probes, and SHA-256 verified backup snapshots.',
+    openAuditLog: 'Open Audit Log',
+    openActivityLog: 'Authorized Activity Log',
+    openProbesBackups: 'Probes & Backups',
+    dataCoverageLabel: 'Data coverage',
+    dataCoverageSub: 'cells have ERA5 baseline (0 fallback)',
+    colCorridor: 'Corridor / Track',
+    colCell: 'Cell / Grid Pt',
+    colBand: 'Relative Band',
+    colForecast: 'Forecast Mean / Max',
+    colZScore: 'Daily Mean Z-Score (σ)',
+    colPeakRail: 'Peak T_rail (modeled)',
+    colLength: 'Track Length',
+    colAction: 'Map Action',
+    colShare: 'Network Share',
+    totalLabel: 'Total',
+    segDetailTitle: 'Segment Detail & Provenance',
+    segMetric: 'Metric',
+    segValue: 'Value',
+    segProvenance: 'Source · Period · Basis',
+    segModeled: 'Modeled',
+    segMeasured: 'Mapped geometry',
+    segCloseLabel: 'Close segment details',
+    dashSubtitle: 'Ranked by active relative metric across 787 railway cells (advisory prototype)',
+    kpiMedianRail: 'Median T_rail (modeled)',
+    kpiMinRail: 'Min T_rail (modeled)',
+    kpiMaxRail: 'Max T_rail (modeled)',
+    kpiLowestCell: 'Lowest cell estimate',
+    kpiPeakZ: 'Peak Z-score (modeled)',
+    kpiPeakAir: 'Peak Air P95',
+    kpiPeakSoil: 'Peak Ground P95',
+    kpiHighestRank: 'Highest relative rank score',
+    statMin: 'Network Minimum',
+    statMedian: 'Network Median',
+    statMax: 'Network Maximum',
+    statTotalTrack: 'Total Monitored Track',
+    statColHeading: 'Modeled T_rail Statistic',
+    statValHeading: 'Value',
     appSubtitle: '1991–2020 ERA5 Relative Anomaly & Modeled Rail Steel Temp (T_rail)',
     headerTag: 'ALL-PAKISTAN ERA5 (787/787)',
     demoHot: 'Simulate heatwave',
@@ -90,6 +134,50 @@ export const TRANSLATIONS = {
     viewFullSummaryLink: 'مکمل نیٹ ورک خلاصہ آپریشنز ڈیش بورڈ پر دیکھیں ←',
     railTempExpTag: 'تجرباتی — فارمولا غیر مستند',
     railTempScaleNote: 'صرف رنگ پیمانہ، حدیں نہیں۔',
+    loadingTitle: 'پاکستان ریل نیٹ ورک کا ڈیٹا لوڈ ہو رہا ہے…',
+    loadingSub: '10,216 ٹریک حصے اور 787 سیلز کی پیش گوئی حاصل کی جا رہی ہے۔',
+    errorLoadTitle: 'پیش گوئی یا ریل نیٹ ورک ڈیٹا لوڈ نہیں ہو سکا۔',
+    retryBtn: 'دوبارہ کوشش کریں',
+    opsLocalOnly: 'آپریشنز کنسول صرف اس وقت دستیاب ہے جب مقامی بیک اینڈ چل رہا ہو۔',
+    localGovTitle: 'مقامی گورننس، آڈٹ اور بیک اپ',
+    localGovDesc: 'مقامی SQLite بیک اینڈ (صرف مقامی تنصیب) ایڈمن اکاؤنٹس، سیکیورٹی آڈٹ، سرگرمی لاگ، اور بیک اپ اسنیپ شاٹس محفوظ کرتا ہے۔',
+    openAuditLog: 'آڈٹ لاگ کھولیں',
+    openActivityLog: 'سرگرمی لاگ',
+    openProbesBackups: 'پروبز اور بیک اپ',
+    dataCoverageLabel: 'ڈیٹا کوریج',
+    dataCoverageSub: 'سیلز میں ERA5 بیس لائن موجود ہے (0 فال بیک)',
+    colCorridor: 'کوریڈور / ٹریک',
+    colCell: 'سیل / گرڈ پوائنٹ',
+    colBand: 'نسبتی درجہ',
+    colForecast: 'پیش گوئی اوسط / زیادہ سے زیادہ',
+    colZScore: 'روزانہ اوسط Z-اسکور (σ)',
+    colPeakRail: 'زیادہ سے زیادہ T_rail (ماڈل شدہ)',
+    colLength: 'ٹریک لمبائی',
+    colAction: 'نقشہ عمل',
+    colShare: 'نیٹ ورک حصہ',
+    totalLabel: 'کل',
+    segDetailTitle: 'ٹریک حصے کی تفصیل اور ماخذ',
+    segMetric: 'پیمانہ',
+    segValue: 'قدر',
+    segProvenance: 'ماخذ · مدت · نوعیت',
+    segModeled: 'ماڈل شدہ',
+    segMeasured: 'نقشہ جغرافیہ',
+    segCloseLabel: 'تفصیل بند کریں',
+    dashSubtitle: '787 ریلوے سیلز میں فعال نسبتی پیمانے کے مطابق درجہ بندی (مشاورتی پروٹوٹائپ)',
+    kpiMedianRail: 'درمیانی T_rail (ماڈل شدہ)',
+    kpiMinRail: 'کم از کم T_rail (ماڈل شدہ)',
+    kpiMaxRail: 'زیادہ سے زیادہ T_rail (ماڈل شدہ)',
+    kpiLowestCell: 'سب سے کم سیل تخمینہ',
+    kpiPeakZ: 'زیادہ سے زیادہ Z-اسکور (ماڈل شدہ)',
+    kpiPeakAir: 'زیادہ سے زیادہ ہوا P95',
+    kpiPeakSoil: 'زیادہ سے زیادہ زمین P95',
+    kpiHighestRank: 'سب سے زیادہ نسبتی رینک اسکور',
+    statMin: 'نیٹ ورک کم از کم',
+    statMedian: 'نیٹ ورک درمیانی',
+    statMax: 'نیٹ ورک زیادہ سے زیادہ',
+    statTotalTrack: 'کل مانیٹر شدہ ٹریک',
+    statColHeading: 'ماڈل شدہ T_rail اعداد و شمار',
+    statValHeading: 'قدر',
     appSubtitle: '1991–2020 موسمیاتی انحراف اور ماڈل شدہ ریل اسٹیل درجہ حرارت (T_rail)',
     headerTag: 'آل پاکستان ERA5 (787/787)',
     demoHot: 'گرمی کی نقل چلائیں',
@@ -175,9 +263,21 @@ export function setStoredLang(lang) {
   }
 }
 
+const URDU_FONT_LINK_ID = 'thermorail-noto-nastaliq-font';
+
+function ensureUrduFontLoaded() {
+  if (document.getElementById(URDU_FONT_LINK_ID)) return;
+  const link = document.createElement('link');
+  link.id = URDU_FONT_LINK_ID;
+  link.rel = 'stylesheet';
+  link.href = 'https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap';
+  document.head.appendChild(link);
+}
+
 export function applyDocumentDirection(lang) {
   const isUr = lang === 'ur';
   document.documentElement.lang = isUr ? 'ur' : 'en';
   document.documentElement.dir = isUr ? 'rtl' : 'ltr';
   document.body.classList.toggle('rtl-mode', isUr);
+  if (isUr) ensureUrduFontLoaded();
 }

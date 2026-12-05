@@ -12,19 +12,19 @@ export const HISTORICAL_TIERS = ['extreme', 'high', 'elevated', 'moderate'];
 export const TIER_META = {
   strong_anomaly: { label: 'Well above normal', short: 'Well above normal', color: '#991b1b', code: 1 },
   elevated_anomaly: { label: 'Above normal', short: 'Above normal', color: '#c2410c', code: 2 },
-  mild_anomaly: { label: 'Slightly above normal', short: 'Slightly above normal', color: '#d97706', code: 3 },
+  mild_anomaly: { label: 'Slightly above normal', short: 'Slightly above normal', color: '#b45309', code: 3 },
   near_normal: { label: 'Near normal', short: 'Near normal', color: '#475569', code: 4 },
 
   // Modeled T_rail uses a continuous ramp (no unsourced cut-offs); keys retained only for backward data compatibility
   critical_cwr_stress: { label: 'Modeled estimate', short: 'Modeled', color: '#991b1b', code: 1 },
   high_cwr_stress: { label: 'Modeled estimate', short: 'Modeled', color: '#c2410c', code: 2 },
-  watch_cwr: { label: 'Modeled estimate', short: 'Modeled', color: '#d97706', code: 3 },
+  watch_cwr: { label: 'Modeled estimate', short: 'Modeled', color: '#b45309', code: 3 },
   normal_thermal: { label: 'Modeled estimate', short: 'Modeled', color: '#475569', code: 4 },
 
   // Historical exposure labels are dynamically computed from GeoJSON track-km shares at load time
   extreme: { label: 'Highest share', short: 'Highest share', color: '#991b1b', code: 1 },
   high: { label: 'Next share', short: 'Next share', color: '#c2410c', code: 2 },
-  elevated: { label: 'Next share', short: 'Next share', color: '#d97706', code: 3 },
+  elevated: { label: 'Next share', short: 'Next share', color: '#b45309', code: 3 },
   moderate: { label: 'Lower share', short: 'Lower share', color: '#475569', code: 4 },
 };
 

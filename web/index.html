@@ -51,6 +51,44 @@
 
     <div id="map"></div>
 
+    <!-- Screen-reader live region for lens/filter announcements -->
+    <div id="a11y-live-region" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Loading Skeleton while 8 MB GeoJSON + forecast load -->
+    <div id="loading-skeleton" class="loading-overlay" role="status" aria-live="polite">
+      <div class="loading-card">
+        <div class="skeleton-bar skeleton-title"></div>
+        <div class="skeleton-bar skeleton-sub"></div>
+        <p class="loading-title" data-i18n="loadingTitle">Loading Pakistan rail network data…</p>
+        <p class="loading-sub" data-i18n="loadingSub">Fetching 10,216 track segments and 787-cell forecast snapshot.</p>
+      </div>
+    </div>
+
+    <!-- Data-fetch Error Banner -->
+    <div id="data-error-banner" class="data-error-overlay" role="alert" style="display: none;">
+      <div class="loading-card">
+        <p class="loading-title" data-i18n="errorLoadTitle">Unable to load forecast or rail network data.</p>
+        <p id="data-error-detail" class="loading-sub"></p>
+        <button id="data-retry-btn" class="ops-primary-btn" type="button" data-i18n="retryBtn" style="margin-top: 10px;">Retry</button>
+      </div>
+    </div>
+
+    <!-- Segment Detail Side Panel (Desktop) / Bottom Sheet (Mobile) -->
+    <aside id="segment-detail-panel" class="segment-panel" role="region" aria-labelledby="seg-panel-title" style="display: none;">
+      <div class="segment-panel-header">
+        <div>
+          <span class="segment-eyebrow" data-i18n="segDetailTitle">Segment Detail &amp; Provenance</span>
+          <h2 id="seg-panel-title" class="segment-panel-title">—</h2>
+        </div>
+        <button id="seg-panel-close-btn" class="collapse-btn seg-close-btn" type="button" aria-label="Close segment details">✕</button>
+      </div>
+      <div id="seg-panel-badges" class="popup-badges"></div>
+      <div id="seg-panel-body" class="segment-panel-body"></div>
+      <div class="popup-disclaimer" id="seg-panel-disclaimer">
+        Advisory prototype. Statistical anomaly relative to 1991–2020 normal (not a track-failure threshold). T<sub>rail</sub> is a modeled estimate (formula not sourced), not an in-situ track thermometer.
+      </div>
+    </aside>
+
     <!-- Floating Re-open Button (visible when sidebar is collapsed) -->
     <button id="sidebar-expand-btn" class="sidebar-expand-btn" type="button" aria-label="Open map controls" style="display: none;">
       <span aria-hidden="true">☰</span> <span data-i18n="controlsBtn">Controls</span>
@@ -169,7 +207,7 @@
         </nav>
         <section class="ops-tab-pane" data-pane="accounts" style="display: flex;">
           <div class="ops-policy-banner" data-i18n="noPublicSignup">Admin-only provisioning. Public self-registration is disabled.</div>
-          <div id="ops-offline-notice" class="ops-alert error" style="display: none;">Local SQLite Ops Backend is not running on <code>http://127.0.0.1:8787</code>. Start it with: <code>py -3.14 backend/server.py</code></div>
+          <div id="ops-offline-notice" class="ops-alert" style="display: none;" data-i18n="opsLocalOnly">Operations console is only available when the local backend is running.</div>
           <div id="ops-auth-feedback" class="ops-alert" style="display: none;"></div>
           <div id="ops-bootstrap-box" class="ops-card" style="display: none;">
             <h3 class="ops-card-title">First-Time Administrator Setup</h3>

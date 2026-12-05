@@ -7,6 +7,14 @@
 const OPS_API_BASE = (import.meta.env.VITE_OPS_API_URL || 'http://127.0.0.1:8787').replace(/\/$/, '');
 const TOKEN_STORAGE_KEY = 'thermorail_ops_token';
 
+export function isLocalBackendPossible() {
+  if (import.meta.env.VITE_OPS_API_URL) return true;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host === '';
+}
+
+const LOCAL_ONLY_MSG = 'Operations console is only available when the local backend is running.';
+
 let currentToken = null;
 let currentUser = null;
 let backendOnline = false;
@@ -106,12 +114,23 @@ function updateTopButtonBadge() {
 
 async function refreshAuthStatus() {
   const statusPill = document.getElementById('ops-backend-status');
+  if (!isLocalBackendPossible()) {
+    backendOnline = false;
+    currentUser = null;
+    if (statusPill) {
+      statusPill.textContent = 'Local backend not running';
+      statusPill.className = 'ops-status-pill offline';
+    }
+    updateTopButtonBadge();
+    renderAccountsTab();
+    return;
+  }
   try {
     const st = await apiRequest('/api/auth/status');
     backendOnline = true;
     isInitialized = Boolean(st.initialized);
     if (statusPill) {
-      statusPill.textContent = `SQLite DB Online (${st.total_users} users)`;
+      statusPill.textContent = `Local SQLite (${st.total_users} users)`;
       statusPill.className = 'ops-status-pill online';
     }
     if (getToken()) {
@@ -127,7 +146,7 @@ async function refreshAuthStatus() {
     backendOnline = false;
     currentUser = null;
     if (statusPill) {
-      statusPill.textContent = 'Ops Backend Offline (Run: py -3.14 backend/server.py)';
+      statusPill.textContent = 'Local backend not running';
       statusPill.className = 'ops-status-pill offline';
     }
   }
@@ -281,8 +300,8 @@ async function renderUptimeAndBackupsTab() {
   const createBackupBtn = document.getElementById('ops-create-backup-btn');
 
   if (!backendOnline) {
-    if (targetsTbody) targetsTbody.innerHTML = '<tr><td colspan="4" class="ops-sub">Backend offline.</td></tr>';
-    if (backupsTbody) backupsTbody.innerHTML = '<tr><td colspan="5" class="ops-sub">Backend offline.</td></tr>';
+    if (targetsTbody) targetsTbody.innerHTML = `<tr><td colspan="4" class="ops-sub">${LOCAL_ONLY_MSG}</td></tr>`;
+    if (backupsTbody) backupsTbody.innerHTML = `<tr><td colspan="5" class="ops-sub">${LOCAL_ONLY_MSG}</td></tr>`;
     return;
   }
 
@@ -401,21 +420,36 @@ export function initOpsConsole() {
   const openBtn = document.getElementById('ops-console-toggle-btn');
   const closeBtn = document.getElementById('ops-console-close-btn');
 
+  let lastTriggerEl = null;
+  const closeModal = () => {
+    if (!modal || modal.style.display === 'none') return;
+    modal.style.display = 'none';
+    if (lastTriggerEl && typeof lastTriggerEl.focus === 'function') {
+      lastTriggerEl.focus();
+      lastTriggerEl = null;
+    }
+  };
+
   if (openBtn && modal) {
     openBtn.addEventListener('click', async () => {
+      lastTriggerEl = document.activeElement || openBtn;
       modal.style.display = 'flex';
+      closeBtn?.focus();
       await refreshAuthStatus();
       await switchTab(activeTab);
     });
   }
   if (closeBtn && modal) {
-    closeBtn.addEventListener('click', () => {
-      modal.style.display = 'none';
-    });
+    closeBtn.addEventListener('click', closeModal);
   }
   if (modal) {
     modal.addEventListener('click', (e) => {
-      if (e.target === modal) modal.style.display = 'none';
+      if (e.target === modal) closeModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modal.style.display !== 'none') {
+        closeModal();
+      }
     });
   }
 

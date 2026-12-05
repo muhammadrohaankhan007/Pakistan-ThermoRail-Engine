@@ -1,5 +1,5 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { Map, NavigationControl, Popup, setWorkerUrl } from 'maplibre-gl';
+import { Map, NavigationControl, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { TRANSLATIONS, applyDocumentDirection, getStoredLang, setStoredLang } from './i18n.js';
 import { initOpsConsole, recordAuthorizedActivity } from './opsConsole.js';
@@ -62,7 +62,7 @@ const TIER_META = {
   mild_anomaly: {
     label: 'Slightly above normal',
     short: 'Slightly above normal',
-    color: '#d97706',
+    color: '#b45309',
     cueClass: 'cue-dashed',
     code: 3
   },
@@ -122,7 +122,7 @@ const TIER_META = {
   elevated: {
     label: 'Next share',
     short: 'Next share',
-    color: '#d97706',
+    color: '#b45309',
     cueClass: 'cue-dashed',
     code: 3
   },
@@ -138,7 +138,7 @@ const TIER_META = {
 const TIER_COLORS = {
   strong_anomaly: '#991b1b',
   elevated_anomaly: '#c2410c',
-  mild_anomaly: '#d97706',
+  mild_anomaly: '#b45309',
   near_normal: '#475569',
 
   critical_cwr_stress: '#991b1b',
@@ -148,7 +148,7 @@ const TIER_COLORS = {
 
   extreme: '#991b1b',
   high: '#c2410c',
-  elevated: '#d97706',
+  elevated: '#b45309',
   moderate: '#475569'
 };
 
@@ -168,7 +168,34 @@ let rawForecastData = null;
 let dashboardRankLimit = 5;
 let is3DFocusActive = false;
 let preFocusCamera = null;
-let focusedFeature = null;
+function announceLive(message) {
+  const el = document.getElementById('a11y-live-region');
+  if (!el) return;
+  el.textContent = '';
+  requestAnimationFrame(() => { el.textContent = message; });
+}
+
+function computeNetworkBounds(geojson) {
+  let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity;
+  const scan = (coords) => {
+    if (!Array.isArray(coords)) return;
+    if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+      if (coords[0] < minLng) minLng = coords[0];
+      if (coords[0] > maxLng) maxLng = coords[0];
+      if (coords[1] < minLat) minLat = coords[1];
+      if (coords[1] > maxLat) maxLat = coords[1];
+    } else {
+      for (const c of coords) scan(c);
+    }
+  };
+  for (const f of geojson?.features || []) {
+    if (f.geometry?.coordinates) scan(f.geometry.coordinates);
+  }
+  if (!Number.isFinite(minLng)) return CORRIDOR_BOUNDS.all;
+  return [[minLng, minLat], [maxLng, maxLat]];
+}
+
+let networkBounds = CORRIDOR_BOUNDS.all;
 
 /**
  * Computes midpoint [lng, lat] of a GeoJSON LineString / MultiLineString feature.
@@ -366,6 +393,7 @@ function renderFilterControls(onFilterChange) {
     checkbox.addEventListener('change', (e) => {
       checkboxState[tier] = e.target.checked;
       onFilterChange();
+      announceLive(`${tTier(tier, activeProp)}: ${e.target.checked ? 'shown' : 'hidden'}`);
     });
 
     const swatch = document.createElement('span');
@@ -686,6 +714,11 @@ async function loadSanitizedBasemapStyle(lang = 'en') {
  * Initializes the MapLibre map and binds event handlers.
  */
 async function initApp() {
+  // Retry button for data-fetch error state
+  document.getElementById('data-retry-btn')?.addEventListener('click', () => window.location.reload());
+
+  let focusedFeature = null;
+
   // 1. Start fetches immediately in parallel (cache: 'no-store' on forecast.json to prevent stale browser cache)
   const geojsonPromise = fetch(import.meta.env.BASE_URL + 'data/pk_rail_heat_v2.geojson').then(r => {
     if (!r.ok) throw new Error(`HTTP ${r.status} fetching GeoJSON: ${r.statusText}`);
@@ -733,6 +766,11 @@ async function initApp() {
       rawGeojsonData = geojsonData;
       rawForecastData = forecastData;
       dynamicHistLabels = computeHistoricalTierLabels(geojsonData);
+      networkBounds = computeNetworkBounds(geojsonData);
+
+      // Hide loading skeleton once data is ready
+      const skeletonEl = document.getElementById('loading-skeleton');
+      if (skeletonEl) skeletonEl.style.display = 'none';
 
       // 2. Client-side memory join: join forecast.json by cell_id
       restoreRealForecast(geojsonData, forecastData);
@@ -949,6 +987,34 @@ async function initApp() {
         }
       }
 
+      // Fit map to exact rail network bounds accounting for sidebar (desktop) or controls/top bars (mobile)
+      function getResponsiveBoundsPadding() {
+        const isNarrow = window.innerWidth <= 768;
+        if (isNarrow) {
+          return { top: 68, bottom: 42, left: 20, right: 20 };
+        }
+        const sidebarOpen = sidebarEl && !sidebarEl.classList.contains('collapsed');
+        const isRtl = document.documentElement.dir === 'rtl';
+        if (sidebarOpen) {
+          return {
+            top: 32,
+            bottom: 32,
+            left: isRtl ? 32 : 332,
+            right: isRtl ? 332 : 32,
+          };
+        }
+        return { top: 32, bottom: 32, left: 32, right: 32 };
+      }
+
+      function fitNetworkBounds(bounds = networkBounds, duration = 0) {
+        map.fitBounds(bounds, {
+          padding: getResponsiveBoundsPadding(),
+          pitch: 0,
+          bearing: 0,
+          duration,
+        });
+      }
+
       // Sidebar Collapse / Expand Controls (collapsed by default on mobile <= 768px so map is visible on load)
       const sidebarEl = document.getElementById('sidebar');
       const collapseBtn = document.getElementById('sidebar-collapse-btn');
@@ -961,12 +1027,24 @@ async function initApp() {
         collapseBtn.addEventListener('click', () => {
           sidebarEl.classList.add('collapsed');
           expandBtn.style.display = 'inline-flex';
+          expandBtn.focus();
+          if (!is3DFocusActive && window.innerWidth > 768) fitNetworkBounds(networkBounds, 350);
         });
         expandBtn.addEventListener('click', () => {
           sidebarEl.classList.remove('collapsed');
           expandBtn.style.display = 'none';
+          collapseBtn.focus();
+          if (!is3DFocusActive && window.innerWidth > 768) fitNetworkBounds(networkBounds, 350);
         });
       }
+
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          if (!is3DFocusActive) fitNetworkBounds(networkBounds, 0);
+        }, 160);
+      });
 
       // Mobile Topbar Secondary Controls Menu
       const mobileMenuBtn = document.getElementById('mobile-menu-btn');
@@ -983,17 +1061,37 @@ async function initApp() {
             mobileMenuBtn.setAttribute('aria-expanded', 'false');
           }
         });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && topbarControls.classList.contains('open')) {
+            topbarControls.classList.remove('open');
+            mobileMenuBtn.setAttribute('aria-expanded', 'false');
+            mobileMenuBtn.focus();
+          }
+        });
       }
 
-      // About the Method Dialog
+      // About the Method Dialog (with Esc key + focus return)
       const aboutBtn = document.getElementById('about-method-btn');
       const aboutModal = document.getElementById('about-method-modal');
       const aboutCloseBtn = document.getElementById('about-method-close-btn');
       if (aboutBtn && aboutModal) {
-        aboutBtn.addEventListener('click', () => { aboutModal.style.display = 'flex'; });
-        aboutCloseBtn?.addEventListener('click', () => { aboutModal.style.display = 'none'; });
+        const closeAboutModal = () => {
+          if (aboutModal.style.display === 'none') return;
+          aboutModal.style.display = 'none';
+          aboutBtn.focus();
+        };
+        aboutBtn.addEventListener('click', () => {
+          aboutModal.style.display = 'flex';
+          aboutCloseBtn?.focus();
+        });
+        aboutCloseBtn?.addEventListener('click', closeAboutModal);
         aboutModal.addEventListener('click', (e) => {
-          if (e.target === aboutModal) aboutModal.style.display = 'none';
+          if (e.target === aboutModal) closeAboutModal();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && aboutModal.style.display !== 'none') {
+            closeAboutModal();
+          }
         });
       }
 
@@ -1001,24 +1099,14 @@ async function initApp() {
       const corridorSelect = document.getElementById('corridor-jump');
       if (corridorSelect) {
         corridorSelect.addEventListener('change', (e) => {
-          const bounds = CORRIDOR_BOUNDS[e.target.value];
+          const bounds = e.target.value === 'all' ? networkBounds : CORRIDOR_BOUNDS[e.target.value];
           if (!bounds) return;
           if (is3DFocusActive) {
-            if (currentPopup) {
-              const oldPopup = currentPopup;
-              currentPopup = null;
-              oldPopup.remove();
-            }
+            closeSegmentDetailPanel();
             clear3DZoneExtrusion();
             preFocusCamera = null;
           }
-          const isNarrow = window.innerWidth <= 640 || (sidebarEl && sidebarEl.classList.contains('collapsed'));
-          map.fitBounds(bounds, {
-            padding: { top: 40, bottom: 40, left: isNarrow ? 24 : 392, right: 40 },
-            pitch: 0,
-            bearing: 0,
-            duration: 900
-          });
+          fitNetworkBounds(bounds, 850);
         });
       }
 
@@ -1046,9 +1134,11 @@ async function initApp() {
           renderSummary();
           updateAllClearBanner();
           renderDashboard();
+          announceLive(`Switched map lens to ${MODE_NAMES[activeProp] || activeProp}`);
           recordAuthorizedActivity('MODE_SWITCH', activeProp, `Switched operational mode to ${activeProp}`);
           if (is3DFocusActive && focusedFeature) {
             update3DZoneExtrusion(focusedFeature);
+            openSegmentPopup(focusedFeature);
           }
         });
       });
@@ -1287,7 +1377,127 @@ async function initApp() {
         });
       });
 
-      let currentPopup = null;
+      const segPanel = document.getElementById('segment-detail-panel');
+      const segCloseBtn = document.getElementById('seg-panel-close-btn');
+
+      function closeSegmentDetailPanel() {
+        if (segPanel) segPanel.style.display = 'none';
+        map.setFilter('way-highlight', ['==', ['get', 'osm_id'], -1]);
+        map.setFilter('piece-highlight', ['==', ['get', 'osm_id'], -1]);
+      }
+
+      if (segCloseBtn) {
+        segCloseBtn.addEventListener('click', closeSegmentDetailPanel);
+      }
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && segPanel && segPanel.style.display !== 'none') {
+          closeSegmentDetailPanel();
+        }
+      });
+
+      function reset3DView() {
+        closeSegmentDetailPanel();
+        clear3DZoneExtrusion();
+        preFocusCamera = null;
+        fitNetworkBounds(networkBounds, 800);
+      }
+
+      function openSegmentPopup(feature) {
+        const p = feature.properties;
+
+        // Highlight whole way and single piece
+        map.setFilter('way-highlight', ['==', ['get', 'osm_id'], p.osm_id]);
+        map.setFilter('piece-highlight', [
+          'all',
+          ['==', ['get', 'osm_id'], p.osm_id],
+          ['==', ['get', 'piece'], p.piece]
+        ]);
+
+        const lineName = p.name ? escapeHtml(p.name) : `Track Segment (OSM Way #${p.osm_id})`;
+        const defaultTier = activeProp === 'rail_stress_tier' ? 'normal_thermal' : (activeProp === 'forecast_tier' ? 'near_normal' : 'moderate');
+        const currentTier = p[activeProp] || defaultTier;
+        const meta = TIER_META[currentTier] || { label: currentTier, color: '#475569' };
+        const tierColor = activeProp === 'rail_stress_tier'
+          ? getContinuousRailTempColor(p.peak_rail_temp_c)
+          : meta.color;
+        const tierLabel = activeProp === 'rail_stress_tier'
+          ? (p.peak_rail_temp_c != null ? `${Number(p.peak_rail_temp_c).toFixed(1)}°C (modeled)` : 'Modeled estimate')
+          : tTier(currentTier, activeProp);
+
+        const isFallback = p.forecast_engine === 'fallback';
+        const engineBadgeClass = isFallback ? 'badge-national' : 'badge-punjab';
+        const engineBadgeText = isFallback ? 'Fallback' : '1991–2020 ERA5';
+
+        const rows = [];
+        if (activeProp === 'forecast_tier' || activeProp === 'rail_stress_tier') {
+          const meanTempStr = p.forecast_mean_c != null ? `${Number(p.forecast_mean_c).toFixed(1)} °C` : '—';
+          const maxTempStr = p.forecast_max_c != null ? `${Number(p.forecast_max_c).toFixed(1)} °C` : '—';
+          const zScoreStr = p.forecast_z != null ? `${Number(p.forecast_z) >= 0 ? '+' : ''}${Number(p.forecast_z).toFixed(2)} σ` : '—';
+          const peakDayStr = p.peak_day ? escapeHtml(p.peak_day) : '—';
+          const railTempStr = p.peak_rail_temp_c != null ? `${Number(p.peak_rail_temp_c).toFixed(1)} °C` : '—';
+          const upliftStr = p.rail_temp_uplift_c != null ? `+${Number(p.rail_temp_uplift_c).toFixed(1)} °C` : '—';
+          const gpStr = p.grid_point_id ? `${escapeHtml(p.grid_point_id)} (${Number(p.dist_to_grid_point_km || 0).toFixed(1)} km)` : '—';
+
+          rows.push(['Forecast Daily Mean', meanTempStr, `Open-Meteo · ${peakDayStr} · ${t('segModeled')}`]);
+          rows.push(['Forecast Daily Max', maxTempStr, `Open-Meteo · ${peakDayStr} · ${t('segModeled')}`]);
+          rows.push(['Daily Mean Z-Score (σ)', zScoreStr, `ERA5 baseline · 1991–2020 · ${t('segModeled')}`]);
+          rows.push(['Peak Rail Steel Temp (T_rail)', railTempStr, `Energy balance (formula not sourced) · Next 7 d · ${t('segModeled')}`]);
+          rows.push(['Solar + Wind Uplift', upliftStr, `Energy balance (formula not sourced) · Next 7 d · ${t('segModeled')}`]);
+          rows.push(['Nearest ERA5 Grid Point', gpStr, `ERA5 0.25° grid · 1991–2020 · Reference`]);
+        } else {
+          const airP95 = p.air_p95_c != null ? `${Number(p.air_p95_c).toFixed(1)} °C` : '—';
+          const soilP95 = p.soil_p95_c != null ? `${Number(p.soil_p95_c).toFixed(1)} °C` : '—';
+          const rankScore = p.heat_score != null ? `${Number(p.heat_score).toFixed(2)} / 1.00` : '—';
+          rows.push(['Air P95', airP95, `ERA5 reanalysis · May–Jun 1991–2020 · ${t('segModeled')}`]);
+          rows.push(['Ground/Soil P95', soilP95, `ERA5 reanalysis · May–Jun 1991–2020 · ${t('segModeled')}`]);
+          rows.push(['Relative Rank Score', rankScore, `Network rank (not a probability) · 1991–2020 · ${t('segModeled')}`]);
+        }
+
+        const thisPieceKm = p.length_km != null ? `${Number(p.length_km).toFixed(2)} km` : '—';
+        const wayInfo = waysMap.get(p.osm_id);
+        const wayKm = wayInfo ? wayInfo.km : (Number(p.length_km) || 0);
+        const wayKmFormatted = wayKm >= 100 ? wayKm.toFixed(1) : wayKm.toFixed(2);
+        const pieceNum = (Number(p.piece) || 0) + 1;
+        const totalPieces = wayInfo ? wayInfo.count : 1;
+        rows.push(['Track Piece / Way', `${thisPieceKm} (${pieceNum}/${totalPieces}, ${wayKmFormatted} km)`, `OpenStreetMap · Static · ${t('segMeasured')}`]);
+        rows.push(['Cell ID', escapeHtml(p.cell_id || '—'), `0.1° rail grid · Static · Reference`]);
+
+        const titleEl = document.getElementById('seg-panel-title');
+        const badgesEl = document.getElementById('seg-panel-badges');
+        const bodyEl = document.getElementById('seg-panel-body');
+
+        if (titleEl) titleEl.innerHTML = lineName;
+        if (badgesEl) {
+          badgesEl.innerHTML = `
+            <span class="popup-engine-badge ${engineBadgeClass}">${escapeHtml(engineBadgeText)}</span>
+            <span class="popup-tier-badge" style="background-color: ${tierColor};">${escapeHtml(tierLabel)}</span>
+          `;
+        }
+        if (bodyEl) {
+          bodyEl.innerHTML = `
+            <table class="seg-prov-table">
+              <thead>
+                <tr>
+                  <th>${escapeHtml(t('segMetric'))}</th>
+                  <th class="col-num">${escapeHtml(t('segValue'))}</th>
+                  <th>${escapeHtml(t('segProvenance'))}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map(([m, v, prov]) => `
+                  <tr>
+                    <td><strong>${escapeHtml(m)}</strong></td>
+                    <td class="col-num ltr-num" dir="ltr">${escapeHtml(v)}</td>
+                    <td class="seg-prov-cell">${escapeHtml(prov)}</td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          `;
+        }
+        if (segPanel) {
+          segPanel.style.display = 'flex';
+        }
+      }
 
       function update3DZoneExtrusion(feature) {
         const p = feature.properties || {};
@@ -1342,150 +1552,6 @@ async function initApp() {
         if (hudEl) hudEl.style.display = 'none';
         is3DFocusActive = false;
         focusedFeature = null;
-      }
-
-      function reset3DView() {
-        if (currentPopup) {
-          const oldPopup = currentPopup;
-          currentPopup = null;
-          oldPopup.remove();
-        }
-        clear3DZoneExtrusion();
-        const target = preFocusCamera || { center: [69.34, 29.8], zoom: 5.4 };
-        preFocusCamera = null;
-        map.easeTo({
-          center: target.center,
-          zoom: target.zoom,
-          pitch: 0,
-          bearing: 0,
-          duration: 850,
-          essential: true
-        });
-      }
-
-      function openSegmentPopup(feature, lngLat) {
-        const p = feature.properties;
-
-        if (currentPopup) {
-          const oldPopup = currentPopup;
-          currentPopup = null;
-          oldPopup.remove();
-        }
-
-        // Highlight whole way and single piece
-        map.setFilter('way-highlight', ['==', ['get', 'osm_id'], p.osm_id]);
-        map.setFilter('piece-highlight', [
-          'all',
-          ['==', ['get', 'osm_id'], p.osm_id],
-          ['==', ['get', 'piece'], p.piece]
-        ]);
-
-        const lineName = p.name ? escapeHtml(p.name) : `Track Segment (OSM Way #${p.osm_id})`;
-        const defaultTier = activeProp === 'rail_stress_tier' ? 'normal_thermal' : (activeProp === 'forecast_tier' ? 'near_normal' : 'moderate');
-        const currentTier = p[activeProp] || defaultTier;
-        const meta = TIER_META[currentTier] || { label: currentTier, color: '#64748b' };
-        const tierColor = activeProp === 'rail_stress_tier'
-          ? getContinuousRailTempColor(p.peak_rail_temp_c)
-          : meta.color;
-        const tierLabel = activeProp === 'rail_stress_tier'
-          ? (p.peak_rail_temp_c != null ? `${Number(p.peak_rail_temp_c).toFixed(1)}°C (modeled)` : 'Modeled estimate')
-          : tTier(currentTier, activeProp);
-
-        // Engine Details & Badging
-        const isFallback = p.forecast_engine === 'fallback';
-        const engineBadgeClass = isFallback ? 'badge-national' : 'badge-punjab';
-        const engineBadgeText = isFallback ? 'National Summer Record Fallback' : '1991–2020 ERA5 Climatology';
-
-        let metricsHtml = '';
-
-        if (activeProp === 'forecast_tier' || activeProp === 'rail_stress_tier') {
-          const zScoreStr = p.forecast_z != null ? `${Number(p.forecast_z) >= 0 ? '+' : ''}${Number(p.forecast_z).toFixed(2)} \u03c3` : 'N/A';
-          const gridPointStr = p.grid_point_id
-            ? `${escapeHtml(p.grid_point_id)} (${Number(p.dist_to_grid_point_km || 0).toFixed(1)} km)`
-            : 'N/A';
-          const maxTempStr = p.forecast_max_c != null ? `${Number(p.forecast_max_c).toFixed(1)} \u00b0C` : '\u2014';
-          const meanTempStr = p.forecast_mean_c != null ? `${Number(p.forecast_mean_c).toFixed(1)} \u00b0C` : '\u2014';
-          const peakDayStr = p.peak_day ? escapeHtml(p.peak_day) : '\u2014';
-
-          const railTempStr = p.peak_rail_temp_c != null ? `${Number(p.peak_rail_temp_c).toFixed(1)} \u00b0C` : '\u2014';
-          const upliftStr = p.rail_temp_uplift_c != null ? `+${Number(p.rail_temp_uplift_c).toFixed(1)} \u00b0C` : '\u2014';
-
-          metricsHtml = `
-            <span class="popup-section-heading">Statistical Climatology (1991–2020 ERA5)</span>
-            <span class="popup-key">Forecast Daily Mean:</span>
-            <span class="popup-val">${meanTempStr}</span>
-            <span class="popup-key">Forecast Daily Max:</span>
-            <span class="popup-val">${maxTempStr}</span>
-            <span class="popup-key" title="Standard deviations (sigma) above or below the local 1991–2020 daily mean normal">Daily Mean Z-Score (&sigma;):</span>
-            <span class="popup-val z-score-val">${escapeHtml(zScoreStr)}</span>
-            <span class="popup-key">Peak Day:</span>
-            <span class="popup-val">${peakDayStr}</span>
-            <span class="popup-key">Nearest Grid Point:</span>
-            <span class="popup-val">${gridPointStr}</span>
-            <span class="popup-section-heading">Modeled Rail Steel Temp (T<sub>rail</sub> — formula not sourced)</span>
-            <span class="popup-key">Peak Rail Steel Temp (modeled):</span>
-            <span class="popup-val z-score-val">${railTempStr}</span>
-            <span class="popup-key">Solar + Wind Uplift (modeled):</span>
-            <span class="popup-val">${upliftStr}</span>
-          `;
-        } else {
-          // Historical Baseline Metrics
-          const airP95 = p.air_p95_c != null ? `${Number(p.air_p95_c).toFixed(1)} \u00b0C` : '\u2014';
-          const soilP95 = p.soil_p95_c != null ? `${Number(p.soil_p95_c).toFixed(1)} \u00b0C` : '\u2014';
-          metricsHtml = `
-            <span class="popup-key" title="95th percentile (top 5% hottest days) of historical May–June daily air temperature">Air P95 (May–June):</span>
-            <span class="popup-val">${airP95}</span>
-            <span class="popup-key" title="95th percentile (top 5% hottest days) of historical May–June ground/soil temperature">Soil P95 (May–June):</span>
-            <span class="popup-val">${soilP95}</span>
-          `;
-        }
-
-        // Length calculations for single piece and whole OSM way
-        const thisPieceKm = p.length_km != null ? `${Number(p.length_km).toFixed(2)} km` : '\u2014';
-        const wayInfo = waysMap.get(p.osm_id);
-        const wayKm = wayInfo ? wayInfo.km : (Number(p.length_km) || 0);
-        const wayKmFormatted = wayKm >= 100 ? wayKm.toFixed(1) : wayKm.toFixed(2);
-        const pieceNum = (Number(p.piece) || 0) + 1;
-        const totalPieces = wayInfo ? wayInfo.count : 1;
-        const wholeWayStr = `${wayKmFormatted} km (piece ${pieceNum} of ${totalPieces})`;
-        const usageConfidence = `${escapeHtml(p.usage || 'main')} / ${escapeHtml(p.confidence || 'high')}`;
-
-        const popupHtml = `
-          <div class="popup-title">${lineName}</div>
-          <div class="popup-badges">
-            <span class="popup-engine-badge ${engineBadgeClass}">
-              ${escapeHtml(engineBadgeText)}
-            </span>
-            <span class="popup-tier-badge" style="background-color: ${tierColor};">
-              ${escapeHtml(tierLabel)}
-            </span>
-          </div>
-          <div class="popup-grid">
-            ${metricsHtml}
-            <span class="popup-section-heading">Track Segment</span>
-            <span class="popup-key">This piece:</span>
-            <span class="popup-val">${thisPieceKm}</span>
-            <span class="popup-key">Whole OSM way:</span>
-            <span class="popup-val">${wholeWayStr}</span>
-            <span class="popup-key">Usage / Confidence:</span>
-            <span class="popup-val">${usageConfidence}</span>
-          </div>
-          <div class="popup-footnote">Pieces are ~1 km cuts of an OSM way.</div>
-          <div class="popup-disclaimer">Advisory prototype. Statistical anomaly relative to 1991–2020 normal (not a track-failure threshold). T<sub>rail</sub> is a modeled estimate, not an in-situ track thermometer.</div>
-        `;
-
-        const popup = new Popup({ closeButton: true, maxWidth: '350px' })
-          .setLngLat(lngLat)
-          .setHTML(popupHtml)
-          .addTo(map);
-
-        currentPopup = popup;
-
-        popup.on('close', () => {
-          map.setFilter('way-highlight', ['==', ['get', 'osm_id'], -1]);
-          map.setFilter('piece-highlight', ['==', ['get', 'osm_id'], -1]);
-          currentPopup = null;
-        });
       }
 
       function focusZone3D(feature, { openPopup = true, lngLat = null, flyZoom = 11.2, closeDashOnMobile = false } = {}) {
@@ -1927,7 +1993,7 @@ async function initApp() {
       applyLanguage(activeLang);
       initOpsConsole();
 
-      // Deep-link 3D Zone Focus handoff from dedicated Dashboard page (?focus_cell=...)
+      // Fit full network bounds cleanly with sidebar/mobile padding on initial load
       if (focusCellParam && geojsonData && Array.isArray(geojsonData.features)) {
         const candidates = geojsonData.features.filter(f => f.properties?.cell_id === focusCellParam);
         const targetFeat = candidates.find(f => f.properties?.name) || candidates[0];
@@ -1935,16 +2001,21 @@ async function initApp() {
           setTimeout(() => {
             focusZone3D(targetFeat, { openPopup: true, flyZoom: 11.2 });
           }, 350);
+        } else {
+          fitNetworkBounds(networkBounds, 0);
         }
+      } else {
+        fitNetworkBounds(networkBounds, 0);
       }
 
     } catch (err) {
       console.error('Failed to load ThermoRail pipeline:', err);
-      const statusEl = document.getElementById('status-line');
-      if (statusEl) {
-        statusEl.textContent = `Error loading pipeline: ${err.message}`;
-        statusEl.style.color = '#ef4444';
-      }
+      const skeletonEl = document.getElementById('loading-skeleton');
+      if (skeletonEl) skeletonEl.style.display = 'none';
+      const errBanner = document.getElementById('data-error-banner');
+      const errDetail = document.getElementById('data-error-detail');
+      if (errDetail) errDetail.textContent = err.message || 'Network or data error';
+      if (errBanner) errBanner.style.display = 'flex';
     }
   });
 }

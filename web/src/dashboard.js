@@ -4,7 +4,7 @@
  */
 
 import { TRANSLATIONS, applyDocumentDirection, getStoredLang, setStoredLang } from './i18n.js';
-import { initOpsConsole, recordAuthorizedActivity } from './opsConsole.js';
+import { initOpsConsole, isLocalBackendPossible, recordAuthorizedActivity } from './opsConsole.js';
 import {
   FORECAST_TIERS,
   HISTORICAL_TIERS,
@@ -27,9 +27,18 @@ let activeProp = getStoredMode();
 let isDemoMode = getStoredDemo();
 let activeLang = getStoredLang();
 let rankLimit = 5;
+let sortKey = 'default';
+let sortDir = 'desc';
 let rawGeojsonData = null;
 let rawForecastData = null;
 let dynamicHistLabels = { en: {}, ur: {} };
+
+function announceLive(message) {
+  const el = document.getElementById('a11y-live-region');
+  if (!el) return;
+  el.textContent = '';
+  requestAnimationFrame(() => { el.textContent = message; });
+}
 
 function t(key) {
   return (TRANSLATIONS[activeLang] && TRANSLATIONS[activeLang][key]) || TRANSLATIONS.en[key] || key;
@@ -156,11 +165,47 @@ function renderDashboardPage() {
     return { ...item, tier, tierCode, numericMetric };
   });
 
-  if (activeProp === 'rail_stress_tier') {
-    scored.sort((a, b) => b.numericMetric - a.numericMetric);
-  } else {
-    scored.sort((a, b) => (a.tierCode !== b.tierCode ? a.tierCode - b.tierCode : b.numericMetric - a.numericMetric));
-  }
+  // Sortable ranking table (default = lens severity/metric, or user-selected column)
+  const dirMult = sortDir === 'asc' ? 1 : -1;
+  scored.sort((a, b) => {
+    if (sortKey === 'corridor') {
+      return dirMult * a.corridor.localeCompare(b.corridor);
+    }
+    if (sortKey === 'cell_id') {
+      return dirMult * a.cell_id.localeCompare(b.cell_id);
+    }
+    if (sortKey === 'forecast_mean_c') {
+      return dirMult * ((Number(a.feature.properties.forecast_mean_c) || -999) - (Number(b.feature.properties.forecast_mean_c) || -999));
+    }
+    if (sortKey === 'forecast_z') {
+      return dirMult * ((Number(a.feature.properties.forecast_z) || -999) - (Number(b.feature.properties.forecast_z) || -999));
+    }
+    if (sortKey === 'peak_rail_temp_c') {
+      return dirMult * ((Number(a.feature.properties.peak_rail_temp_c) || -999) - (Number(b.feature.properties.peak_rail_temp_c) || -999));
+    }
+    if (sortKey === 'totalKm') {
+      return dirMult * (a.totalKm - b.totalKm);
+    }
+    // default lens sort
+    if (activeProp === 'rail_stress_tier') {
+      return dirMult * (a.numericMetric - b.numericMetric);
+    }
+    if (a.tierCode !== b.tierCode) return sortDir === 'desc' ? (a.tierCode - b.tierCode) : (b.tierCode - a.tierCode);
+    return dirMult * (a.numericMetric - b.numericMetric);
+  });
+
+  // Update aria-sort & sort indicators on table headers
+  document.querySelectorAll('#dash-ranking-table th .sort-btn').forEach((btn) => {
+    const th = btn.closest('th');
+    const ind = btn.querySelector('.sort-ind');
+    if (btn.dataset.sort === sortKey) {
+      if (th) th.setAttribute('aria-sort', sortDir === 'asc' ? 'ascending' : 'descending');
+      if (ind) ind.textContent = sortDir === 'asc' ? '▲' : '▼';
+    } else {
+      if (th) th.setAttribute('aria-sort', 'none');
+      if (ind) ind.textContent = '';
+    }
+  });
 
   // Lens-aware ranking title
   const rankTitleEl = document.getElementById('dash-ranking-title');
@@ -184,9 +229,12 @@ function renderDashboardPage() {
   const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
   const totalCellsCount = rawForecastData.metadata?.total_cells || cells.length;
   const fallbackCellsCount = rawForecastData.metadata?.engine_counts?.fallback ?? 0;
-  setTxt('dash-coverage-pill', `${totalCellsCount - fallbackCellsCount} of ${totalCellsCount} cells • ${rawGeojsonData.features.length.toLocaleString()} segments`);
-  setTxt('kpi-uptime-val', `${totalCellsCount - fallbackCellsCount} of ${totalCellsCount}`);
-  setTxt('kpi-uptime-sub', `cells have ERA5 baseline (${fallbackCellsCount} fallback)`);
+  const coveredCount = totalCellsCount - fallbackCellsCount;
+  setTxt('dash-coverage-pill', activeLang === 'ur'
+    ? `${totalCellsCount} میں سے ${coveredCount} سیلز • ${rawGeojsonData.features.length.toLocaleString()} حصے`
+    : `${coveredCount} of ${totalCellsCount} cells • ${rawGeojsonData.features.length.toLocaleString()} segments`);
+  setTxt('kpi-uptime-val', activeLang === 'ur' ? `${coveredCount} / ${totalCellsCount}` : `${coveredCount} of ${totalCellsCount}`);
+  setTxt('kpi-uptime-sub', t('dataCoverageSub'));
 
   const peakLabelEl = document.getElementById('kpi-peak-label');
   if (activeProp === 'rail_stress_tier') {
@@ -197,13 +245,13 @@ function renderDashboardPage() {
       .sort((a, b) => a - b);
     const minT = validTemps.length ? validTemps[0] : null;
     const medT = validTemps.length ? validTemps[Math.floor(validTemps.length / 2)] : null;
-    setTxt('kpi-critical-label', 'Median T_rail (modeled)');
+    setTxt('kpi-critical-label', t('kpiMedianRail'));
     setTxt('kpi-critical-val', medT != null ? `${medT.toFixed(1)}°C` : '—');
-    setTxt('kpi-critical-sub', `${validTemps.length} cells (formula not sourced)`);
-    setTxt('kpi-high-label', 'Min T_rail (modeled)');
+    setTxt('kpi-critical-sub', `${validTemps.length} cells (${t('railTempExpTag')})`);
+    setTxt('kpi-high-label', t('kpiMinRail'));
     setTxt('kpi-high-val', minT != null ? `${minT.toFixed(1)}°C` : '—');
-    setTxt('kpi-high-sub', 'Lowest cell estimate');
-    setTxt('kpi-peak-label', 'Max T_rail (modeled)');
+    setTxt('kpi-high-sub', t('kpiLowestCell'));
+    setTxt('kpi-peak-label', t('kpiMaxRail'));
     if (peakLabelEl) peakLabelEl.title = 'Highest modeled rail-head steel temperature estimate (formula not sourced; not measured).';
     setTxt('kpi-peak-val', peakDisplay);
     setTxt('kpi-peak-sub', peakSub);
@@ -211,19 +259,19 @@ function renderDashboardPage() {
     if (activeProp === 'forecast_tier') {
       setTxt('kpi-critical-label', tTier('strong_anomaly'));
       setTxt('kpi-high-label', tTier('elevated_anomaly'));
-      setTxt('kpi-peak-label', 'Peak Z-score (modeled)');
+      setTxt('kpi-peak-label', t('kpiPeakZ'));
       if (peakLabelEl) peakLabelEl.title = 'Standard deviations (sigma) above or below the local 1991–2020 daily mean normal.';
     } else {
       setTxt('kpi-critical-label', tTier('extreme', activeProp));
       setTxt('kpi-high-label', tTier('high', activeProp));
       if (activeProp === 'tier_air') {
-        setTxt('kpi-peak-label', 'Peak Air P95');
+        setTxt('kpi-peak-label', t('kpiPeakAir'));
         if (peakLabelEl) peakLabelEl.title = '95th percentile (top 5% hottest days) of historical May–June daily air temperature.';
       } else if (activeProp === 'tier_soil') {
-        setTxt('kpi-peak-label', 'Peak Ground P95');
+        setTxt('kpi-peak-label', t('kpiPeakSoil'));
         if (peakLabelEl) peakLabelEl.title = '95th percentile (top 5% hottest days) of historical May–June ground/soil temperature.';
       } else {
-        setTxt('kpi-peak-label', 'Highest relative rank score');
+        setTxt('kpi-peak-label', t('kpiHighestRank'));
         if (peakLabelEl) peakLabelEl.title = 'Relative rank across the network (0–1 scale), not a probability or danger rating.';
       }
     }
@@ -266,10 +314,10 @@ function renderDashboardPage() {
             <td><strong>${escapeHtml(entry.corridor)}</strong></td>
             <td class="ops-mono">${escapeHtml(entry.cell_id)}${p.grid_point_id ? ` <span class="ops-sub">(${escapeHtml(p.grid_point_id)})</span>` : ''}</td>
             <td><span class="rank-tier-pill" style="background-color: ${badgeColor};">${escapeHtml(badgeText)}</span></td>
-            <td class="col-num">${meanStr} / ${maxStr}</td>
-            <td class="col-num"><strong>${zStr}</strong></td>
-            <td class="col-num" title="Modeled estimate of peak rail-head steel temperature (formula not sourced)">${trStr}</td>
-            <td class="col-num">${entry.totalKm.toFixed(1)} km</td>
+            <td class="col-num ltr-num" dir="ltr">${meanStr} / ${maxStr}</td>
+            <td class="col-num ltr-num" dir="ltr"><strong>${zStr}</strong></td>
+            <td class="col-num ltr-num" dir="ltr" title="Modeled estimate of peak rail-head steel temperature (formula not sourced)">${trStr}</td>
+            <td class="col-num ltr-num" dir="ltr">${entry.totalKm.toFixed(1)} km</td>
             <td><a class="focus-3d-btn" href="${focusUrl}">${escapeHtml(t('focus3D'))} →</a></td>
           </tr>
         `;
@@ -298,12 +346,12 @@ function renderDashboardPage() {
           <p class="ops-sub" style="margin-top: 6px;"><strong>${escapeHtml(t('railTempScaleNote'))}</strong> ${escapeHtml(t('railTempExpTag'))}.</p>
         </div>
         <table class="data-table">
-          <thead><tr><th>Modeled T<sub>rail</sub> Statistic</th><th class="col-num">Value</th></tr></thead>
+          <thead><tr><th>${escapeHtml(t('statColHeading'))}</th><th class="col-num">${escapeHtml(t('statValHeading'))}</th></tr></thead>
           <tbody>
-            <tr><td>Network Minimum</td><td class="col-num">${minT}</td></tr>
-            <tr><td>Network Median</td><td class="col-num">${medT}</td></tr>
-            <tr><td>Network Maximum</td><td class="col-num">${maxT}</td></tr>
-            <tr><td>Total Monitored Track</td><td class="col-num">${totalKm.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</td></tr>
+            <tr><td>${escapeHtml(t('statMin'))}</td><td class="col-num ltr-num" dir="ltr">${minT}</td></tr>
+            <tr><td>${escapeHtml(t('statMedian'))}</td><td class="col-num ltr-num" dir="ltr">${medT}</td></tr>
+            <tr><td>${escapeHtml(t('statMax'))}</td><td class="col-num ltr-num" dir="ltr">${maxT}</td></tr>
+            <tr><td>${escapeHtml(t('statTotalTrack'))}</td><td class="col-num ltr-num" dir="ltr">${totalKm.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</td></tr>
           </tbody>
         </table>`;
     } else {
@@ -315,17 +363,17 @@ function renderDashboardPage() {
           const pct = totalKm > 0 ? ((km / totalKm) * 100).toFixed(1) : '0.0';
           return `
             <tr>
-              <td><span class="color-swatch" style="background-color:${meta.color};display:inline-block;vertical-align:middle;margin-right:6px;"></span>${escapeHtml(tTier(tk, activeProp))}</td>
-              <td class="col-num">${km.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</td>
-              <td class="col-num">${pct}%</td>
+              <td><span class="color-swatch" style="background-color:${meta.color};display:inline-block;vertical-align:middle;margin-inline-end:6px;"></span>${escapeHtml(tTier(tk, activeProp))}</td>
+              <td class="col-num ltr-num" dir="ltr">${km.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</td>
+              <td class="col-num ltr-num" dir="ltr">${pct}%</td>
             </tr>`;
         })
         .join('');
       summaryEl.innerHTML = `
         <table class="data-table">
-          <thead><tr><th>Relative Band</th><th class="col-num">Track Length</th><th class="col-num">Network Share</th></tr></thead>
+          <thead><tr><th>${escapeHtml(t('colBand'))}</th><th class="col-num">${escapeHtml(t('colLength'))}</th><th class="col-num">${escapeHtml(t('colShare'))}</th></tr></thead>
           <tbody>${rows}</tbody>
-          <tfoot><tr><th>Total</th><th class="col-num">${totalKm.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</th><th class="col-num">100.0%</th></tr></tfoot>
+          <tfoot><tr><th>${escapeHtml(t('totalLabel'))}</th><th class="col-num ltr-num" dir="ltr">${totalKm.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</th><th class="col-num ltr-num" dir="ltr">100.0%</th></tr></tfoot>
         </table>`;
     }
   }
@@ -353,6 +401,15 @@ function applyLanguage(lang) {
 
 async function checkOpsHealth() {
   const mini = document.getElementById('dash-ops-mini-status');
+  const desc = document.getElementById('dash-ops-desc');
+  if (!isLocalBackendPossible()) {
+    if (mini) {
+      mini.textContent = 'Local backend not running';
+      mini.className = 'ops-status-pill offline';
+    }
+    if (desc) desc.textContent = t('opsLocalOnly');
+    return;
+  }
   const apiBase = (import.meta.env.VITE_OPS_API_URL || 'http://127.0.0.1:8787').replace(/\/$/, '');
   try {
     const r = await fetch(`${apiBase}/api/health`);
@@ -364,13 +421,16 @@ async function checkOpsHealth() {
     }
   } catch {
     if (mini) {
-      mini.textContent = 'Static Mode (Local DB Offline)';
+      mini.textContent = 'Local backend not running';
       mini.className = 'ops-status-pill offline';
     }
+    if (desc) desc.textContent = t('opsLocalOnly');
   }
 }
 
 async function bootDashboard() {
+  document.getElementById('data-retry-btn')?.addEventListener('click', () => window.location.reload());
+
   // Sync initial UI button active states
   document.querySelectorAll('.dash-mode-tabs .toggle-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.prop === activeProp);
@@ -381,12 +441,27 @@ async function bootDashboard() {
     demoBtn.textContent = t('exitDemo');
   }
 
-  const [gjResp, fcResp] = await Promise.all([
-    fetch(`${import.meta.env.BASE_URL}data/pk_rail_heat_v2.geojson`),
-    fetch(`${import.meta.env.BASE_URL}data/forecast.json`, { cache: 'no-store' }),
-  ]);
-  rawGeojsonData = await gjResp.json();
-  rawForecastData = await fcResp.json();
+  try {
+    const [gjResp, fcResp] = await Promise.all([
+      fetch(`${import.meta.env.BASE_URL}data/pk_rail_heat_v2.geojson`),
+      fetch(`${import.meta.env.BASE_URL}data/forecast.json`, { cache: 'no-store' }),
+    ]);
+    if (!gjResp.ok) throw new Error(`GeoJSON HTTP ${gjResp.status}`);
+    if (!fcResp.ok) throw new Error(`Forecast HTTP ${fcResp.status}`);
+    rawGeojsonData = await gjResp.json();
+    rawForecastData = await fcResp.json();
+  } catch (err) {
+    const sk = document.getElementById('loading-skeleton');
+    if (sk) sk.style.display = 'none';
+    const errEl = document.getElementById('data-error-banner');
+    const detailEl = document.getElementById('data-error-detail');
+    if (detailEl) detailEl.textContent = err.message || '';
+    if (errEl) errEl.style.display = 'block';
+    return;
+  }
+
+  const sk = document.getElementById('loading-skeleton');
+  if (sk) sk.style.display = 'none';
   dynamicHistLabels = computeHistoricalTierLabels(rawGeojsonData);
 
   if (isDemoMode) applySyntheticHotSpell(rawGeojsonData);
@@ -396,6 +471,22 @@ async function bootDashboard() {
   applyLanguage(activeLang);
   initOpsConsole();
   checkOpsHealth();
+
+  // Sortable table header listeners
+  document.querySelectorAll('#dash-ranking-table .sort-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextKey = btn.dataset.sort;
+      if (!nextKey) return;
+      if (sortKey === nextKey) {
+        sortDir = sortDir === 'desc' ? 'asc' : 'desc';
+      } else {
+        sortKey = nextKey;
+        sortDir = (nextKey === 'corridor' || nextKey === 'cell_id') ? 'asc' : 'desc';
+      }
+      renderDashboardPage();
+      announceLive(`Sorted ranking table by ${nextKey} ${sortDir}`);
+    });
+  });
 
   // Mode toggle listeners
   document.querySelectorAll('.dash-mode-tabs .toggle-btn').forEach((btn) => {

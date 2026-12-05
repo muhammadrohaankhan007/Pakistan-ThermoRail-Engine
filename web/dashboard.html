@@ -29,13 +29,30 @@
           <button id="lang-toggle-btn" class="topbar-btn" type="button" title="Switch Language (English / Urdu RTL)" aria-label="Switch Language">اردو</button>
           <button id="demo-toggle-btn" class="topbar-btn demo-btn" type="button" title="Run synthetic hot-spell simulation (not a real forecast)">Simulate heatwave</button>
           <button id="ops-console-toggle-btn" class="topbar-btn" type="button" aria-label="Open Governance and Operations Console">
-            <span id="ops-btn-user-label" data-default-label="Admin / Ops">Admin / Ops</span>
+            <span id="ops-btn-user-label" data-default-label="Admin / Ops" data-i18n="adminOpsBtn">Admin / Ops</span>
           </button>
         </div>
       </div>
     </header>
 
     <main class="dash-main">
+      <!-- Screen-reader live region -->
+      <div id="a11y-live-region" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+      <!-- Loading Skeleton -->
+      <div id="loading-skeleton" class="dash-loading-skeleton" role="status" aria-live="polite">
+        <div class="skeleton-bar skeleton-title"></div>
+        <div class="skeleton-bar skeleton-sub"></div>
+        <p class="loading-sub" data-i18n="loadingTitle">Loading Pakistan rail network data…</p>
+      </div>
+
+      <!-- Data-fetch Error Banner -->
+      <div id="data-error-banner" class="ops-alert error" role="alert" style="display: none;">
+        <strong data-i18n="errorLoadTitle">Unable to load forecast or rail network data.</strong>
+        <span id="data-error-detail"></span>
+        <button id="data-retry-btn" class="ops-mini-btn" type="button" data-i18n="retryBtn" style="margin-inline-start: 8px;">Retry</button>
+      </div>
+
       <!-- Persistent Simulation Banner (only visible while simulation mode is active) -->
       <div id="demo-badge" class="demo-badge" style="display: none;" role="status" aria-live="polite">SIMULATION - not a forecast</div>
 
@@ -54,11 +71,11 @@
 
         <div class="dash-toolbar-actions">
           <div class="dash-mode-tabs" role="group" aria-label="Map Lens">
-            <button type="button" class="toggle-btn active" data-prop="forecast_tier" id="btn-forecast" title="7-day forecast daily mean compared against local 1991–2020 climate normal (sigma Z-score)">Forecast (7-Day)</button>
-            <button type="button" class="toggle-btn" data-prop="rail_stress_tier" id="btn-rail-temp" title="Experimental modeled rail-head steel temperature estimate (formula not sourced; not measured)">Rail Temp (T<sub>rail</sub>, Experimental)</button>
-            <button type="button" class="toggle-btn" data-prop="tier_rank" id="btn-combined" title="Combined historical May–June heat-exposure rank across the national rail network (relative share bands)">Combined (Hist)</button>
-            <button type="button" class="toggle-btn" data-prop="tier_air" id="btn-air" title="P95 = 95th percentile (top 5% hottest days) of historical May–June daily air temperature">Air (P95)</button>
-            <button type="button" class="toggle-btn" data-prop="tier_soil" id="btn-soil" title="P95 = 95th percentile (top 5% hottest days) of historical May–June ground/soil temperature">Ground (P95)</button>
+            <button type="button" class="toggle-btn active" data-prop="forecast_tier" id="btn-forecast" data-i18n="modeForecast" title="7-day forecast daily mean compared against local 1991–2020 climate normal (sigma Z-score)">Forecast (7-Day)</button>
+            <button type="button" class="toggle-btn" data-prop="rail_stress_tier" id="btn-rail-temp" data-i18n="modeRailTemp" title="Experimental modeled rail-head steel temperature estimate (formula not sourced; not measured)">Rail Temp (T<sub>rail</sub>, Experimental)</button>
+            <button type="button" class="toggle-btn" data-prop="tier_rank" id="btn-combined" data-i18n="modeCombined" title="Combined historical May–June heat-exposure rank across the national rail network (relative share bands)">Combined (Hist)</button>
+            <button type="button" class="toggle-btn" data-prop="tier_air" id="btn-air" data-i18n="modeAir" title="P95 = 95th percentile (top 5% hottest days) of historical May–June daily air temperature">Air (P95)</button>
+            <button type="button" class="toggle-btn" data-prop="tier_soil" id="btn-soil" data-i18n="modeSoil" title="P95 = 95th percentile (top 5% hottest days) of historical May–June ground/soil temperature">Ground (P95)</button>
           </div>
           <button id="dashboard-sync-btn" class="sync-now-btn" type="button">↻ Refresh snapshot</button>
         </div>
@@ -82,9 +99,9 @@
           <span class="kpi-sub" id="kpi-peak-sub">787 cells</span>
         </div>
         <div class="dash-kpi-card">
-          <span class="kpi-label">Data coverage</span>
+          <span class="kpi-label" data-i18n="dataCoverageLabel">Data coverage</span>
           <span class="kpi-value" id="kpi-uptime-val">787 of 787</span>
-          <span class="kpi-sub" id="kpi-uptime-sub">cells have ERA5 baseline (0 fallback)</span>
+          <span class="kpi-sub" id="kpi-uptime-sub" data-i18n="dataCoverageSub">cells have ERA5 baseline (0 fallback)</span>
         </div>
       </section>
 
@@ -93,7 +110,7 @@
         <div class="dash-panel-header">
           <div>
             <h2 class="dash-panel-title" id="dash-ranking-title">Largest departures from local normal, next 7 days (relative, not a danger rating)</h2>
-            <span class="ops-sub" id="dash-mode-subtitle">Ranked by active relative metric across 787 railway cells (advisory prototype)</span>
+            <span class="ops-sub" id="dash-mode-subtitle" data-i18n="dashSubtitle">Ranked by active relative metric across 787 railway cells (advisory prototype)</span>
           </div>
           <div class="rank-limit-toggle" role="group" aria-label="Ranking Count">
             <button type="button" class="rank-btn active" id="btn-top-5" data-limit="5" data-i18n="top5">Top 5</button>
@@ -110,14 +127,14 @@
             <thead>
               <tr>
                 <th>#</th>
-                <th>Corridor / Track</th>
-                <th>Cell / Grid Pt</th>
-                <th>Relative Band</th>
-                <th class="col-num">Forecast Mean / Max</th>
-                <th class="col-num" title="Standard deviations (sigma) above or below the local 1991–2020 daily mean normal">Daily Mean Z-Score (&sigma;)</th>
-                <th class="col-num" title="Modeled estimate of peak rail-head steel temperature (not an in-situ track thermometer)">Peak T<sub>rail</sub> (modeled)</th>
-                <th class="col-num">Track Length</th>
-                <th>Map Action</th>
+                <th aria-sort="none"><button type="button" class="sort-btn" data-sort="corridor"><span data-i18n="colCorridor">Corridor / Track</span> <span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th aria-sort="none"><button type="button" class="sort-btn" data-sort="cell_id"><span data-i18n="colCell">Cell / Grid Pt</span> <span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th aria-sort="descending"><button type="button" class="sort-btn" data-sort="default"><span data-i18n="colBand">Relative Band</span> <span class="sort-ind" aria-hidden="true">▼</span></button></th>
+                <th class="col-num" aria-sort="none"><button type="button" class="sort-btn sort-btn-num" data-sort="forecast_mean_c"><span data-i18n="colForecast">Forecast Mean / Max</span> <span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th class="col-num" aria-sort="none" title="Standard deviations (sigma) above or below the local 1991–2020 daily mean normal"><button type="button" class="sort-btn sort-btn-num" data-sort="forecast_z"><span data-i18n="colZScore">Daily Mean Z-Score (&sigma;)</span> <span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th class="col-num" aria-sort="none" title="Modeled estimate of peak rail-head steel temperature (formula not sourced; not an in-situ track thermometer)"><button type="button" class="sort-btn sort-btn-num" data-sort="peak_rail_temp_c"><span data-i18n="colPeakRail">Peak T<sub>rail</sub> (modeled)</span> <span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th class="col-num" aria-sort="none"><button type="button" class="sort-btn sort-btn-num" data-sort="totalKm"><span data-i18n="colLength">Track Length</span> <span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th data-i18n="colAction">Map Action</th>
               </tr>
             </thead>
             <tbody id="dash-ranking-tbody"></tbody>
@@ -137,16 +154,16 @@
 
         <section class="dash-panel">
           <div class="dash-panel-header">
-            <h2 class="dash-panel-title">Local Governance, Audit &amp; Backups</h2>
-            <span id="dash-ops-mini-status" class="ops-status-pill offline">Checking local DB...</span>
+            <h2 class="dash-panel-title" data-i18n="localGovTitle">Local Governance, Audit &amp; Backups</h2>
+            <span id="dash-ops-mini-status" class="ops-status-pill offline">Local backend not running</span>
           </div>
-          <p class="ops-sub">
-            Local SQLite backend (<code>backend/server.py</code>, local deployment only) tracks Admin-provisioned accounts, security audit trails, authorized user activity, endpoint reachability probes, and SHA-256 verified backup snapshots.
+          <p class="ops-sub" id="dash-ops-desc" data-i18n="localGovDesc">
+            Local SQLite backend (backend/server.py, local deployment only) tracks Admin-provisioned accounts, security audit trails, authorized user activity, endpoint reachability probes, and SHA-256 verified backup snapshots.
           </p>
           <div class="ops-filter-bar">
-            <button type="button" class="ops-primary-btn" id="quick-open-audit">Open Audit Log</button>
-            <button type="button" class="ops-mini-btn" id="quick-open-activity">Authorized Activity Log</button>
-            <button type="button" class="ops-mini-btn" id="quick-open-uptime">Probes &amp; Backups</button>
+            <button type="button" class="ops-primary-btn" id="quick-open-audit" data-i18n="openAuditLog">Open Audit Log</button>
+            <button type="button" class="ops-mini-btn" id="quick-open-activity" data-i18n="openActivityLog">Authorized Activity Log</button>
+            <button type="button" class="ops-mini-btn" id="quick-open-uptime" data-i18n="openProbesBackups">Probes &amp; Backups</button>
           </div>
           <div class="ops-sub" style="margin-top: 4px;">
             <strong>Operational Disclaimers:</strong> Advisory prototype. Statistical Z-scores reflect deviations relative to 1991–2020 ERA5 normal, not track-failure thresholds; T<sub>rail</sub> is a modeled steel-surface estimate (formula not sourced) and not an in-situ track thermometer.
@@ -176,7 +193,7 @@
         </nav>
         <section class="ops-tab-pane" data-pane="accounts" style="display: flex;">
           <div class="ops-policy-banner" data-i18n="noPublicSignup">Admin-only provisioning. Public self-registration is disabled.</div>
-          <div id="ops-offline-notice" class="ops-alert error" style="display: none;">Local SQLite Ops Backend is not running on <code>http://127.0.0.1:8787</code>. Start it with: <code>py -3.14 backend/server.py</code></div>
+          <div id="ops-offline-notice" class="ops-alert" style="display: none;" data-i18n="opsLocalOnly">Operations console is only available when the local backend is running.</div>
           <div id="ops-auth-feedback" class="ops-alert" style="display: none;"></div>
           <div id="ops-bootstrap-box" class="ops-card" style="display: none;">
             <h3 class="ops-card-title">First-Time Administrator Setup</h3>
