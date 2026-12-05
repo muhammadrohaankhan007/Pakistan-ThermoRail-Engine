@@ -8,21 +8,22 @@ export const RAIL_STRESS_TIERS = ['critical_cwr_stress', 'high_cwr_stress', 'wat
 export const HISTORICAL_TIERS = ['extreme', 'high', 'elevated', 'moderate'];
 
 // Restrained NASA / UN Technical Status Palette (High-contrast on light surfaces)
+// User-visible tier labels are relative (forecast vs local 1991-2020 normal, modeled T_rail bands, historical network rank shares)
 export const TIER_META = {
-  strong_anomaly: { label: 'Strong Anomaly', short: 'Strong', color: '#b91c1c', code: 1 },
-  elevated_anomaly: { label: 'Elevated Anomaly', short: 'Elevated', color: '#b45309', code: 2 },
-  mild_anomaly: { label: 'Mild Anomaly', short: 'Mild', color: '#a16207', code: 3 },
-  near_normal: { label: 'Near Normal', short: 'Near Normal', color: '#475569', code: 4 },
+  strong_anomaly: { label: 'Well above normal', short: 'Well above normal', color: '#b91c1c', code: 1 },
+  elevated_anomaly: { label: 'Above normal', short: 'Above normal', color: '#b45309', code: 2 },
+  mild_anomaly: { label: 'Slightly above normal', short: 'Slightly above normal', color: '#a16207', code: 3 },
+  near_normal: { label: 'Near normal', short: 'Near normal', color: '#475569', code: 4 },
 
-  critical_cwr_stress: { label: 'Critical CWR Stress (≥65°C)', short: 'Critical CWR', color: '#b91c1c', code: 1 },
-  high_cwr_stress: { label: 'High CWR Stress (≥58°C)', short: 'High CWR', color: '#b45309', code: 2 },
-  watch_cwr: { label: 'Watch CWR (≥50°C)', short: 'Watch CWR', color: '#a16207', code: 3 },
-  normal_thermal: { label: 'Normal Thermal (<50°C)', short: 'Normal', color: '#475569', code: 4 },
+  critical_cwr_stress: { label: '≥65°C (modeled estimate)', short: '≥65°C (modeled)', color: '#b91c1c', code: 1 },
+  high_cwr_stress: { label: '58–64.9°C (modeled estimate)', short: '58–64.9°C (modeled)', color: '#b45309', code: 2 },
+  watch_cwr: { label: '50–57.9°C (modeled estimate)', short: '50–57.9°C (modeled)', color: '#a16207', code: 3 },
+  normal_thermal: { label: '<50°C (modeled estimate)', short: '<50°C (modeled)', color: '#475569', code: 4 },
 
-  extreme: { label: 'Extreme', short: 'Extreme', color: '#b91c1c', code: 1 },
-  high: { label: 'High', short: 'High', color: '#b45309', code: 2 },
-  elevated: { label: 'Elevated', short: 'Elevated', color: '#a16207', code: 3 },
-  moderate: { label: 'Moderate', short: 'Moderate', color: '#475569', code: 4 },
+  extreme: { label: 'Highest 5%', short: 'Highest 5%', color: '#b91c1c', code: 1 },
+  high: { label: 'Next 15%', short: 'Next 15%', color: '#b45309', code: 2 },
+  elevated: { label: 'Next 30%', short: 'Next 30%', color: '#a16207', code: 3 },
+  moderate: { label: 'Lower 50%', short: 'Lower 50%', color: '#475569', code: 4 },
 };
 
 export const TIER_COLORS = Object.fromEntries(
@@ -30,11 +31,11 @@ export const TIER_COLORS = Object.fromEntries(
 );
 
 export const MODE_NAMES = {
-  forecast_tier: 'Forecast (7-Day Anomaly)',
-  rail_stress_tier: 'Physical Rail Temp (T_rail)',
-  tier_rank: 'Combined (Historical Baseline)',
-  tier_air: 'Air (P95 Baseline)',
-  tier_soil: 'Ground (P95 Baseline)',
+  forecast_tier: 'Forecast (7-Day vs 1991–2020 normal)',
+  rail_stress_tier: 'Modeled Rail Steel Temp (T_rail)',
+  tier_rank: 'Historical Exposure (Combined Rank)',
+  tier_air: 'Historical Air (P95)',
+  tier_soil: 'Historical Ground (P95)',
 };
 
 export function escapeHtml(str) {
@@ -98,6 +99,38 @@ export function parseForecastTimestamp(rawTimestamp) {
     iso: new Date(ms).toISOString().replace('.000', ''),
     hoursOld,
   };
+}
+
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function formatForecastFreshness(rawTimestamp, lang = 'en') {
+  const parsed = parseForecastTimestamp(rawTimestamp);
+  if (!parsed) return null;
+  // Convert to Pakistan Standard Time (UTC+5, fixed offset)
+  const pkt = new Date(parsed.ms + 5 * 3600 * 1000);
+  const day = pkt.getUTCDate();
+  const mon = MONTHS_EN[pkt.getUTCMonth()];
+  const year = pkt.getUTCFullYear();
+  const hh = String(pkt.getUTCHours()).padStart(2, '0');
+  const mm = String(pkt.getUTCMinutes()).padStart(2, '0');
+
+  const minsOld = Math.max(0, Math.round((Date.now() - parsed.ms) / 60000));
+  let ageStr;
+  if (minsOld < 60) {
+    ageStr = lang === 'ur' ? `${minsOld} منٹ پہلے` : `${minsOld} min ago`;
+  } else if (parsed.hoursOld < 48) {
+    const h = Math.round(parsed.hoursOld);
+    ageStr = lang === 'ur' ? `${h} گھنٹے پہلے` : `${h} h ago`;
+  } else {
+    const d = Math.round(parsed.hoursOld / 24);
+    ageStr = lang === 'ur' ? `${d} دن پہلے` : `${d} d ago`;
+  }
+
+  const label = lang === 'ur'
+    ? `اپ ڈیٹ: ${day} ${mon} ${year}، ${hh}:${mm} PKT (${ageStr})`
+    : `Updated ${day} ${mon} ${year}, ${hh}:${mm} PKT (${ageStr})`;
+
+  return { ...parsed, label, ageStr };
 }
 
 export function applySyntheticHotSpell(geojson) {

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Pakistan ThermoRail — Operational Risk Dashboard</title>
+    <title>Pakistan ThermoRail — Operations Dashboard</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body class="dashboard-page">
@@ -22,7 +22,7 @@
       </div>
       <div class="topbar-right">
         <button id="lang-toggle-btn" class="topbar-btn" type="button" title="Switch Language (English / Urdu RTL)" aria-label="Switch Language">اردو</button>
-        <button id="demo-toggle-btn" class="demo-btn" type="button" title="Simulate a summer hot spell (?demo=hot)">DEMO HOT</button>
+        <button id="demo-toggle-btn" class="demo-btn" type="button" title="Run synthetic hot-spell simulation (not a real forecast)">Simulate heatwave</button>
         <button id="ops-console-toggle-btn" class="topbar-btn" type="button" aria-label="Open Governance and Operations Console">
           <span>🔐</span>
           <span id="ops-btn-user-label" data-default-label="Admin / Ops">Admin / Ops</span>
@@ -31,61 +31,64 @@
     </header>
 
     <main class="dash-main">
-      <!-- Live Sync & Metric Mode Control Bar -->
+      <!-- Persistent Simulation Banner (only visible while simulation mode is active) -->
+      <div id="demo-badge" class="demo-badge" style="display: none;" role="status" aria-live="polite">SIMULATION - not a forecast</div>
+
+      <!-- Forecast Snapshot & Metric Mode Control Bar -->
       <section class="dash-control-bar">
         <div>
-          <span class="dash-page-eyebrow" data-i18n="dashEyebrow">LIVE-SYNCED MONITOR // ALL-PAKISTAN ERA5 (787/787)</span>
-          <h1 class="dash-page-title" data-i18n="dashTitle">Operational Risk Dashboard</h1>
+          <span class="dash-page-eyebrow" data-i18n="dashEyebrow">FORECAST SNAPSHOT // ALL-PAKISTAN ERA5 (787/787)</span>
+          <h1 class="dash-page-title" data-i18n="dashTitle">Operations Dashboard</h1>
           <div class="dash-meta-row">
-            <span class="sync-status-badge" id="dash-sync-badge">LIVE SYNCED</span>
+            <span class="sync-status-badge" id="dash-sync-badge">Forecast snapshot</span>
             <span class="ops-mono" id="dash-sync-time">Loading forecast timestamp...</span>
-            <span id="dash-coverage-pill">787 cells • 10,216 segments</span>
+            <span id="dash-coverage-pill">787 of 787 cells • 10,216 segments</span>
           </div>
           <div id="staleness-banner" class="alert-banner warning" style="display: none;"></div>
         </div>
 
         <div class="dash-toolbar-actions">
-          <div class="dash-mode-tabs" role="group" aria-label="Operational Metric Mode">
-            <button type="button" class="toggle-btn active" data-prop="forecast_tier" id="btn-forecast">Forecast (7-Day)</button>
-            <button type="button" class="toggle-btn" data-prop="rail_stress_tier" id="btn-rail-temp">Rail Temp (T<sub>rail</sub>)</button>
-            <button type="button" class="toggle-btn" data-prop="tier_rank" id="btn-combined">Combined (Hist)</button>
-            <button type="button" class="toggle-btn" data-prop="tier_air" id="btn-air">Air (P95)</button>
-            <button type="button" class="toggle-btn" data-prop="tier_soil" id="btn-soil">Ground (P95)</button>
+          <div class="dash-mode-tabs" role="group" aria-label="Map Lens">
+            <button type="button" class="toggle-btn active" data-prop="forecast_tier" id="btn-forecast" title="7-day forecast daily mean compared against local 1991–2020 climate normal (sigma Z-score)">Forecast (7-Day)</button>
+            <button type="button" class="toggle-btn" data-prop="rail_stress_tier" id="btn-rail-temp" title="Modeled estimate of peak rail-head steel temperature from forecast air max, solar radiation, and wind (not measured)">Rail Temp (T<sub>rail</sub>, modeled)</button>
+            <button type="button" class="toggle-btn" data-prop="tier_rank" id="btn-combined" title="Combined historical May–June heat-exposure rank across the national rail network (relative share bands)">Combined (Hist)</button>
+            <button type="button" class="toggle-btn" data-prop="tier_air" id="btn-air" title="P95 = 95th percentile (top 5% hottest days) of historical May–June daily air temperature">Air (P95)</button>
+            <button type="button" class="toggle-btn" data-prop="tier_soil" id="btn-soil" title="P95 = 95th percentile (top 5% hottest days) of historical May–June ground/soil temperature">Ground (P95)</button>
           </div>
-          <button id="dashboard-sync-btn" class="sync-now-btn" type="button">↻ Sync Now</button>
+          <button id="dashboard-sync-btn" class="sync-now-btn" type="button">↻ Refresh snapshot</button>
         </div>
       </section>
 
       <!-- 4-Column Operational KPI Strip -->
-      <section class="dash-kpi-strip" aria-label="Operational Key Performance Indicators">
+      <section class="dash-kpi-strip" aria-label="Network Summary Indicators">
         <div class="dash-kpi-card kpi-critical">
-          <span class="kpi-label" id="kpi-critical-label">Critical / Strong</span>
+          <span class="kpi-label" id="kpi-critical-label">Well above normal</span>
           <span class="kpi-value" id="kpi-critical-val">0</span>
           <span class="kpi-sub" id="kpi-critical-sub">0.0 km</span>
         </div>
         <div class="dash-kpi-card kpi-high">
-          <span class="kpi-label" id="kpi-high-label">High / Elevated</span>
+          <span class="kpi-label" id="kpi-high-label">Above normal</span>
           <span class="kpi-value" id="kpi-high-val">0</span>
           <span class="kpi-sub" id="kpi-high-sub">0.0 km</span>
         </div>
         <div class="dash-kpi-card kpi-peak">
-          <span class="kpi-label" id="kpi-peak-label">Network Peak</span>
+          <span class="kpi-label" id="kpi-peak-label">Peak Z-score (modeled)</span>
           <span class="kpi-value" id="kpi-peak-val">—</span>
           <span class="kpi-sub" id="kpi-peak-sub">787 cells</span>
         </div>
         <div class="dash-kpi-card">
-          <span class="kpi-label">ERA5 Coverage &amp; Uptime</span>
-          <span class="kpi-value" id="kpi-uptime-val">787 / 787</span>
-          <span class="kpi-sub" id="kpi-uptime-sub">0 fallback cells</span>
+          <span class="kpi-label">Data coverage</span>
+          <span class="kpi-value" id="kpi-uptime-val">787 of 787</span>
+          <span class="kpi-sub" id="kpi-uptime-sub">cells have ERA5 baseline (0 fallback)</span>
         </div>
       </section>
 
-      <!-- Full-Width Top 5 / Top 10 Severe Warning Ranking Table -->
+      <!-- Full-Width Top 5 / Top 10 Relative Departure Ranking Table -->
       <section class="dash-panel">
         <div class="dash-panel-header">
           <div>
-            <h2 class="dash-panel-title" data-i18n="severeRanking">Severe Warning Ranking</h2>
-            <span class="ops-sub" id="dash-mode-subtitle">Ranked by active operational severity across 787 railway zones</span>
+            <h2 class="dash-panel-title" data-i18n="severeRanking">Largest departures from local normal, next 7 days (relative, not a danger rating)</h2>
+            <span class="ops-sub" id="dash-mode-subtitle">Ranked by active relative metric across 787 railway cells (advisory prototype)</span>
           </div>
           <div class="rank-limit-toggle" role="group" aria-label="Ranking Count">
             <button type="button" class="rank-btn active" id="btn-top-5" data-limit="5" data-i18n="top5">Top 5</button>
@@ -94,7 +97,7 @@
         </div>
 
         <div id="dash-cool-fallback-note" class="dash-fallback-note" style="display: none;" data-i18n="coolFallbackNote">
-          No severe alerts active in current window — ranking highest-reading zones below.
+          No cells above local normal in current window — showing highest-reading cells below.
         </div>
 
         <div class="data-table-wrap">
@@ -104,12 +107,12 @@
                 <th>#</th>
                 <th>Corridor / Track</th>
                 <th>Cell / Grid Pt</th>
-                <th>Risk Tier</th>
+                <th>Relative Band</th>
                 <th class="col-num">Forecast Mean / Max</th>
-                <th class="col-num">Daily Mean Z-Score</th>
-                <th class="col-num">Peak T<sub>rail</sub> (vs 40°C)</th>
+                <th class="col-num" title="Standard deviations (sigma) above or below the local 1991–2020 daily mean normal">Daily Mean Z-Score (&sigma;)</th>
+                <th class="col-num" title="Modeled estimate of peak rail-head steel temperature (not an in-situ track thermometer)">Peak T<sub>rail</sub> (modeled)</th>
                 <th class="col-num">Track Length</th>
-                <th>3D Map Action</th>
+                <th>Map Action</th>
               </tr>
             </thead>
             <tbody id="dash-ranking-tbody"></tbody>
@@ -117,31 +120,31 @@
         </div>
       </section>
 
-      <!-- Secondary Row: Network Exposure Breakdown + Uptime / Governance Summary -->
+      <!-- Secondary Row: Network Exposure Breakdown + Governance Summary -->
       <div class="dash-two-col">
         <section class="dash-panel">
           <div class="dash-panel-header">
             <h2 class="dash-panel-title" data-i18n="networkSummary">Network Exposure Summary</h2>
-            <span class="ops-sub" id="active-mode-label">Forecast (7-Day Anomaly)</span>
+            <span class="ops-sub" id="active-mode-label">Forecast (7-Day vs 1991–2020 normal)</span>
           </div>
           <div id="tier-summary"></div>
         </section>
 
         <section class="dash-panel">
           <div class="dash-panel-header">
-            <h2 class="dash-panel-title">System Uptime, Backups &amp; Governance</h2>
-            <span id="dash-ops-mini-status" class="ops-status-pill offline">Checking DB...</span>
+            <h2 class="dash-panel-title">Local Governance, Audit &amp; Backups</h2>
+            <span id="dash-ops-mini-status" class="ops-status-pill offline">Checking local DB...</span>
           </div>
           <p class="ops-sub">
-            Structured SQLite persistence (<code>backend/server.py</code>) tracks Admin-provisioned accounts, security audit trails, authorized user activity, live endpoint uptime probes, and SHA-256 verified backup snapshots.
+            Local SQLite backend (<code>backend/server.py</code>, local deployment only) tracks Admin-provisioned accounts, security audit trails, authorized user activity, endpoint reachability probes, and SHA-256 verified backup snapshots.
           </p>
           <div class="ops-filter-bar">
             <button type="button" class="ops-primary-btn" id="quick-open-audit">Open Audit Log</button>
             <button type="button" class="ops-mini-btn" id="quick-open-activity">Authorized Activity Log</button>
-            <button type="button" class="ops-mini-btn" id="quick-open-uptime">Uptime &amp; Backups</button>
+            <button type="button" class="ops-mini-btn" id="quick-open-uptime">Probes &amp; Backups</button>
           </div>
           <div class="ops-sub" style="margin-top: 4px;">
-            <strong>Operational Disclaimers:</strong> Statistical Z-scores reflect deviations vs. 1991–2020 ERA5 normal; T<sub>rail</sub> is a modeled steel-surface proxy and not an in-situ track thermometer.
+            <strong>Operational Disclaimers:</strong> Advisory prototype. Statistical Z-scores reflect deviations relative to 1991–2020 ERA5 normal, not track-failure thresholds; T<sub>rail</sub> is a modeled steel-surface estimate and not an in-situ track thermometer.
           </div>
         </section>
       </div>
@@ -164,7 +167,7 @@
           <button type="button" class="ops-tab-btn active" data-tab="accounts" data-i18n="tabAccounts">Auth &amp; Accounts</button>
           <button type="button" class="ops-tab-btn" data-tab="audit" data-i18n="tabAudit">Audit Log</button>
           <button type="button" class="ops-tab-btn" data-tab="activity" data-i18n="tabActivity">Activity Log</button>
-          <button type="button" class="ops-tab-btn" data-tab="uptime" data-i18n="tabUptime">Uptime &amp; Backups</button>
+          <button type="button" class="ops-tab-btn" data-tab="uptime" data-i18n="tabUptime">Probes &amp; Backups</button>
         </nav>
         <section class="ops-tab-pane" data-pane="accounts" style="display: flex;">
           <div class="ops-policy-banner" data-i18n="noPublicSignup">Admin-only provisioning. Public self-registration is disabled.</div>
@@ -266,7 +269,7 @@
         </section>
         <section class="ops-tab-pane" data-pane="uptime" style="display: none;">
           <div class="dash-kpi-strip" style="grid-template-columns: repeat(3, 1fr);">
-            <div class="dash-kpi-card kpi-peak"><span class="kpi-label">Overall Uptime</span><span class="kpi-value" id="ops-uptime-pct">—</span><span class="kpi-sub">Rolling probe history</span></div>
+            <div class="dash-kpi-card kpi-peak"><span class="kpi-label">Probe Pass Rate</span><span class="kpi-value" id="ops-uptime-pct">—</span><span class="kpi-sub">Local session only (not SLA)</span></div>
             <div class="dash-kpi-card"><span class="kpi-label">Avg Latency</span><span class="kpi-value" id="ops-avg-latency">—</span><span class="kpi-sub">DB + Feeds + API</span></div>
             <div class="dash-kpi-card"><span class="kpi-label">Total Probes</span><span class="kpi-value" id="ops-total-checks">0</span><span class="kpi-sub">Logged in SQLite</span></div>
           </div>
@@ -278,7 +281,7 @@
           <h3 class="ops-card-title">Endpoint &amp; Feed Reachability</h3>
           <div class="ops-table-wrap">
             <table class="ops-table">
-              <thead><tr><th>Target</th><th>Uptime</th><th>Avg Latency</th><th>Last Checked</th></tr></thead>
+              <thead><tr><th>Target</th><th>Pass Rate</th><th>Avg Latency</th><th>Last Checked</th></tr></thead>
               <tbody id="ops-uptime-targets-tbody"></tbody>
             </table>
           </div>

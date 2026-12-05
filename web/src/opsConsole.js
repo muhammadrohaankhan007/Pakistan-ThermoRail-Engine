@@ -288,17 +288,18 @@ async function renderUptimeAndBackupsTab() {
 
   try {
     const up = await apiRequest('/api/uptime');
-    if (uptimeKpi) uptimeKpi.textContent = `${Number(up.uptime_pct || 0).toFixed(1)}%`;
-    if (latKpi) latKpi.textContent = `${Number(up.avg_latency_ms || 0).toFixed(1)} ms`;
-    if (checksKpi) checksKpi.textContent = String(up.total_checks || 0);
+    const totalChecks = Number(up.total_checks || 0);
+    if (uptimeKpi) uptimeKpi.textContent = totalChecks > 0 ? `${Number(up.uptime_pct || 0).toFixed(1)}%` : '—';
+    if (latKpi) latKpi.textContent = totalChecks > 0 ? `${Number(up.avg_latency_ms || 0).toFixed(1)} ms` : '—';
+    if (checksKpi) checksKpi.textContent = String(totalChecks);
     if (targetsTbody) {
       targetsTbody.innerHTML = (up.targets || [])
         .map((t) => {
-          const pct = t.total_checks > 0 ? ((t.up_checks / t.total_checks) * 100).toFixed(1) : '100.0';
+          const pct = t.total_checks > 0 ? `${((t.up_checks / t.total_checks) * 100).toFixed(1)}%` : '—';
           return `
             <tr>
               <td><strong>${esc(t.target_name)}</strong></td>
-              <td>${pct}% (${t.up_checks}/${t.total_checks})</td>
+              <td>${pct} (${t.up_checks}/${t.total_checks})</td>
               <td class="ops-mono">${t.avg_latency_ms} ms</td>
               <td class="ops-mono ops-sub">${esc((t.last_checked || '').replace('T', ' ').replace('Z', ''))}</td>
             </tr>`;

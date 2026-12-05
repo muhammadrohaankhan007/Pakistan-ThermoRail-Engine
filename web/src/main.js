@@ -4,6 +4,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { TRANSLATIONS, applyDocumentDirection, getStoredLang, setStoredLang } from './i18n.js';
 import { initOpsConsole, recordAuthorizedActivity } from './opsConsole.js';
 import {
+  formatForecastFreshness,
   getStoredDemo,
   getStoredMode,
   setStoredDemo,
@@ -38,80 +39,80 @@ const CORRIDOR_BOUNDS = {
 };
 
 const TIER_META = {
-  // Forecast Operational Tiers (1991-2020 ERA5 Z-Score)
+  // Forecast Operational Tiers (1991-2020 ERA5 Z-Score, relative to local normal)
   strong_anomaly: {
-    label: 'Strong Anomaly',
-    short: 'Strong',
+    label: 'Well above normal',
+    short: 'Well above normal',
     color: '#ef4444',
     code: 1
   },
   elevated_anomaly: {
-    label: 'Elevated Anomaly',
-    short: 'Elevated',
+    label: 'Above normal',
+    short: 'Above normal',
     color: '#f97316',
     code: 2
   },
   mild_anomaly: {
-    label: 'Mild Anomaly',
-    short: 'Mild',
+    label: 'Slightly above normal',
+    short: 'Slightly above normal',
     color: '#eab308',
     code: 3
   },
   near_normal: {
-    label: 'Near Normal',
-    short: 'Near Normal',
-    color: '#64748b', // Neutral Slate Gray - avoiding false all-clear green
-    code: 4
-  },
-
-  // Physical Rail Steel Temp (T_rail) / CWR Stress Proxy Tiers
-  critical_cwr_stress: {
-    label: 'Critical CWR Stress (≥65°C)',
-    short: 'Critical CWR',
-    color: '#ef4444',
-    code: 1
-  },
-  high_cwr_stress: {
-    label: 'High CWR Stress (≥58°C)',
-    short: 'High CWR',
-    color: '#f97316',
-    code: 2
-  },
-  watch_cwr: {
-    label: 'Watch CWR (≥50°C)',
-    short: 'Watch CWR',
-    color: '#eab308',
-    code: 3
-  },
-  normal_thermal: {
-    label: 'Normal Thermal (<50°C)',
-    short: 'Normal Thermal',
+    label: 'Near normal',
+    short: 'Near normal',
     color: '#64748b',
     code: 4
   },
 
-  // Historical Exposure Tiers (May-June 2026 Baseline)
+  // Modeled Rail Steel Temp (T_rail) Bands
+  critical_cwr_stress: {
+    label: '≥65°C (modeled estimate)',
+    short: '≥65°C (modeled)',
+    color: '#ef4444',
+    code: 1
+  },
+  high_cwr_stress: {
+    label: '58–64.9°C (modeled estimate)',
+    short: '58–64.9°C (modeled)',
+    color: '#f97316',
+    code: 2
+  },
+  watch_cwr: {
+    label: '50–57.9°C (modeled estimate)',
+    short: '50–57.9°C (modeled)',
+    color: '#eab308',
+    code: 3
+  },
+  normal_thermal: {
+    label: '<50°C (modeled estimate)',
+    short: '<50°C (modeled)',
+    color: '#64748b',
+    code: 4
+  },
+
+  // Historical Exposure Tiers (Network rank bands by track-km share)
   extreme: {
-    label: 'Extreme',
-    short: 'Extreme',
+    label: 'Highest 5%',
+    short: 'Highest 5%',
     color: '#ef4444',
     code: 1
   },
   high: {
-    label: 'High',
-    short: 'High',
+    label: 'Next 15%',
+    short: 'Next 15%',
     color: '#f97316',
     code: 2
   },
   elevated: {
-    label: 'Elevated',
-    short: 'Elevated',
+    label: 'Next 30%',
+    short: 'Next 30%',
     color: '#eab308',
     code: 3
   },
   moderate: {
-    label: 'Moderate',
-    short: 'Moderate',
+    label: 'Lower 50%',
+    short: 'Lower 50%',
     color: '#64748b',
     code: 4
   }
@@ -135,11 +136,11 @@ const TIER_COLORS = {
 };
 
 const MODE_NAMES = {
-  forecast_tier: 'Forecast (7-Day Anomaly)',
-  rail_stress_tier: 'Physical Rail Temp (T_rail)',
-  tier_rank: 'Combined (Historical Baseline)',
-  tier_air: 'Air (P95 Baseline)',
-  tier_soil: 'Ground (P95 Baseline)'
+  forecast_tier: 'Forecast (7-Day vs 1991–2020 normal)',
+  rail_stress_tier: 'Modeled Rail Steel Temp (T_rail)',
+  tier_rank: 'Historical Exposure (Combined Rank)',
+  tier_air: 'Historical Air (P95)',
+  tier_soil: 'Historical Ground (P95)'
 };
 
 // Application state (synced with Dashboard via localStorage + URL query params)
@@ -285,11 +286,11 @@ function renderFilterControls(onFilterChange) {
 
   if (titleEl) {
     if (activeProp === 'rail_stress_tier') {
-      titleEl.textContent = 'CWR Thermal Stress Tiers';
+      titleEl.textContent = t('cwrTiers');
     } else if (activeProp === 'forecast_tier') {
-      titleEl.textContent = 'Anomaly Tiers';
+      titleEl.textContent = t('anomalyTiers');
     } else {
-      titleEl.textContent = 'Historical Exposure Tiers';
+      titleEl.textContent = t('histTiers');
     }
   }
 
@@ -373,7 +374,7 @@ function renderSummary() {
     <table class="summary-table">
       <thead>
         <tr>
-          <th>Risk Tier</th>
+          <th>Relative Band</th>
           <th class="col-num">Length</th>
           <th class="col-num">Share</th>
         </tr>
@@ -576,15 +577,18 @@ async function initApp() {
       // 2. Client-side memory join: join forecast.json by cell_id
       restoreRealForecast(geojsonData, forecastData);
 
-      // Handle Demo mode if active
+      // Handle Simulation mode if active
       if (isDemoMode) {
         applySyntheticHotSpell(geojsonData);
         const demoBadge = document.getElementById('demo-badge');
         const demoBtn = document.getElementById('demo-toggle-btn');
-        if (demoBadge) demoBadge.style.display = 'block';
+        if (demoBadge) {
+          demoBadge.textContent = t('simBannerText');
+          demoBadge.style.display = 'block';
+        }
         if (demoBtn) {
           demoBtn.classList.add('active');
-          demoBtn.textContent = 'EXIT DEMO';
+          demoBtn.textContent = t('exitDemo');
         }
       }
 
@@ -610,21 +614,14 @@ async function initApp() {
       const timeEl = document.getElementById('forecast-time-line');
       const staleBanner = document.getElementById('staleness-banner');
       function updateForecastTimestampAndStaleness(rawTimestamp) {
-        if (!rawTimestamp) return;
-        const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(String(rawTimestamp).trim())
-          ? String(rawTimestamp).trim()
-          : `${String(rawTimestamp).trim()}Z`;
-        const genMs = Date.parse(normalized);
-        if (!Number.isFinite(genMs)) return;
-
-        const genDate = new Date(genMs);
-        const hoursOld = Math.max(0, (Date.now() - genMs) / (1000 * 3600));
+        const parsed = formatForecastFreshness(rawTimestamp, activeLang);
+        if (!parsed) return;
         if (timeEl) {
-          timeEl.textContent = `Forecast: ${genDate.toISOString().replace('.000', '')}`;
+          timeEl.textContent = parsed.label;
         }
         if (staleBanner) {
-          if (hoursOld > 48) {
-            staleBanner.textContent = `⚠️ Forecast may be out of date (generated ${Math.round(hoursOld)}h ago).`;
+          if (parsed.hoursOld > 48) {
+            staleBanner.textContent = `Forecast data may be out of date (updated ${Math.round(parsed.hoursOld)} h ago).`;
             staleBanner.style.display = 'block';
           } else {
             staleBanner.textContent = '';
@@ -634,7 +631,7 @@ async function initApp() {
       }
       updateForecastTimestampAndStaleness(forecastData.metadata?.generated_at);
 
-      // 4. Check All-Clear State
+      // 4. Check Near-Normal State
       function updateAllClearBanner() {
         const allClearBanner = document.getElementById('all-clear-banner');
         if (!allClearBanner) return;
@@ -645,7 +642,7 @@ async function initApp() {
             (totalsByMode.forecast_tier.mild_anomaly || 0);
 
           if (nonNormalKm === 0) {
-            allClearBanner.innerHTML = `<strong>ℹ️ No unusual heat is forecast for the next 7 days, relative to local climate.</strong><br>This is not a safety clearance.`;
+            allClearBanner.innerHTML = `<strong>No cells are above local normal for the next 7 days.</strong><br>Relative anomaly only — not a track-condition clearance or failure threshold.`;
             allClearBanner.style.display = 'block';
           } else {
             allClearBanner.style.display = 'none';
@@ -656,7 +653,7 @@ async function initApp() {
             (totalsByMode.rail_stress_tier.watch_cwr || 0);
 
           if (stressKm === 0) {
-            allClearBanner.innerHTML = `<strong>ℹ️ Modeled peak rail steel temperatures are below 50°C (&lt;+10°C above 40°C CWR neutral) across all segments.</strong><br>Modeled proxy only; not an in-situ track thermometer.`;
+            allClearBanner.innerHTML = `<strong>Modeled peak rail steel estimates are below 50°C across all segments.</strong><br>Modeled estimate only; not an in-situ track thermometer.`;
             allClearBanner.style.display = 'block';
           } else {
             allClearBanner.style.display = 'none';
@@ -1090,7 +1087,7 @@ async function initApp() {
         const currentTier = p[activeProp] || defaultTier;
         const meta = TIER_META[currentTier] || { label: currentTier, color: '#64748b' };
         const tierColor = meta.color;
-        const tierLabel = meta.label;
+        const tierLabel = tTier(currentTier);
 
         // Engine Details & Badging
         const isFallback = p.forecast_engine === 'fallback';
@@ -1110,10 +1107,7 @@ async function initApp() {
 
           const railTempStr = p.peak_rail_temp_c != null ? `${Number(p.peak_rail_temp_c).toFixed(1)} \u00b0C` : '\u2014';
           const upliftStr = p.rail_temp_uplift_c != null ? `+${Number(p.rail_temp_uplift_c).toFixed(1)} \u00b0C` : '\u2014';
-          const neutralDeltaStr = p.rail_delta_from_neutral_c != null
-            ? `${Number(p.rail_delta_from_neutral_c) >= 0 ? '+' : ''}${Number(p.rail_delta_from_neutral_c).toFixed(1)} \u00b0C`
-            : '\u2014';
-          const cwrMeta = TIER_META[p.rail_stress_tier] || { label: p.rail_stress_tier || 'Normal Thermal (<50°C)' };
+          const cwrLabel = tTier(p.rail_stress_tier || 'normal_thermal');
 
           metricsHtml = `
             <span class="popup-section-heading">Statistical Climatology (1991–2020 ERA5)</span>
@@ -1121,30 +1115,28 @@ async function initApp() {
             <span class="popup-val">${meanTempStr}</span>
             <span class="popup-key">Forecast Daily Max:</span>
             <span class="popup-val">${maxTempStr}</span>
-            <span class="popup-key">Daily Mean Z-Score:</span>
+            <span class="popup-key" title="Standard deviations (sigma) above or below the local 1991–2020 daily mean normal">Daily Mean Z-Score (&sigma;):</span>
             <span class="popup-val z-score-val">${escapeHtml(zScoreStr)}</span>
-            <span class="popup-key">Peak Anomaly Day:</span>
+            <span class="popup-key">Peak Day:</span>
             <span class="popup-val">${peakDayStr}</span>
             <span class="popup-key">Nearest Grid Point:</span>
             <span class="popup-val">${gridPointStr}</span>
-            <span class="popup-section-heading">Physical Rail Steel Proxy (T<sub>rail</sub>)</span>
-            <span class="popup-key">Peak Rail Steel Temp:</span>
+            <span class="popup-section-heading">Modeled Rail Steel Temp (T<sub>rail</sub> — modeled estimate)</span>
+            <span class="popup-key">Peak Rail Steel Temp (modeled):</span>
             <span class="popup-val z-score-val">${railTempStr}</span>
-            <span class="popup-key">Solar + Wind Uplift:</span>
+            <span class="popup-key">Solar + Wind Uplift (modeled):</span>
             <span class="popup-val">${upliftStr}</span>
-            <span class="popup-key">CWR Neutral Margin (vs 40°C):</span>
-            <span class="popup-val">${neutralDeltaStr}</span>
-            <span class="popup-key">CWR Stress Band:</span>
-            <span class="popup-val">${escapeHtml(cwrMeta.label)}</span>
+            <span class="popup-key">Modeled Temp Band:</span>
+            <span class="popup-val">${escapeHtml(cwrLabel)}</span>
           `;
         } else {
           // Historical Baseline Metrics
           const airP95 = p.air_p95_c != null ? `${Number(p.air_p95_c).toFixed(1)} \u00b0C` : '\u2014';
           const soilP95 = p.soil_p95_c != null ? `${Number(p.soil_p95_c).toFixed(1)} \u00b0C` : '\u2014';
           metricsHtml = `
-            <span class="popup-key">Air P95 (May–June):</span>
+            <span class="popup-key" title="95th percentile (top 5% hottest days) of historical May–June daily air temperature">Air P95 (May–June):</span>
             <span class="popup-val">${airP95}</span>
-            <span class="popup-key">Soil P95 (May–June):</span>
+            <span class="popup-key" title="95th percentile (top 5% hottest days) of historical May–June ground/soil temperature">Soil P95 (May–June):</span>
             <span class="popup-val">${soilP95}</span>
           `;
         }
@@ -1180,7 +1172,7 @@ async function initApp() {
             <span class="popup-val">${usageConfidence}</span>
           </div>
           <div class="popup-footnote">Pieces are ~1 km cuts of an OSM way.</div>
-          <div class="popup-disclaimer">Statistical anomaly relative to 1991–2020 normal. Modeled rail steel proxy; not an in-situ track thermometer.</div>
+          <div class="popup-disclaimer">Advisory prototype. Statistical anomaly relative to 1991–2020 normal (not a track-failure threshold). T<sub>rail</sub> is a modeled estimate, not an in-situ track thermometer.</div>
         `;
 
         const popup = new Popup({ closeButton: true, maxWidth: '350px' })
@@ -1322,10 +1314,7 @@ async function initApp() {
           let metricLabel = '—';
           if (activeProp === 'rail_stress_tier') {
             numericMetric = p.peak_rail_temp_c != null ? Number(p.peak_rail_temp_c) : -999;
-            const delta = p.rail_delta_from_neutral_c != null
-              ? ` (${Number(p.rail_delta_from_neutral_c) >= 0 ? '+' : ''}${Number(p.rail_delta_from_neutral_c).toFixed(1)}°C)`
-              : '';
-            metricLabel = p.peak_rail_temp_c != null ? `${numericMetric.toFixed(1)}°C${delta}` : '—';
+            metricLabel = p.peak_rail_temp_c != null ? `${numericMetric.toFixed(1)}°C (modeled)` : '—';
           } else if (activeProp === 'forecast_tier') {
             numericMetric = p.forecast_z != null ? Number(p.forecast_z) : -999;
             metricLabel = p.forecast_z != null ? `${numericMetric >= 0 ? '+' : ''}${numericMetric.toFixed(2)} σ` : '—';
@@ -1350,9 +1339,15 @@ async function initApp() {
 
           if (numericMetric > peakVal) {
             peakVal = numericMetric;
-            peakDisplay = activeProp === 'rail_stress_tier'
-              ? `${numericMetric.toFixed(1)}°C`
-              : (activeProp === 'forecast_tier' ? `${numericMetric >= 0 ? '+' : ''}${numericMetric.toFixed(2)} σ` : `${numericMetric.toFixed(1)}°C`);
+            if (activeProp === 'rail_stress_tier') {
+              peakDisplay = `${numericMetric.toFixed(1)}°C`;
+            } else if (activeProp === 'forecast_tier') {
+              peakDisplay = `${numericMetric >= 0 ? '+' : ''}${numericMetric.toFixed(2)} σ`;
+            } else if (activeProp === 'tier_rank') {
+              peakDisplay = `${numericMetric.toFixed(2)} / 1.00`;
+            } else {
+              peakDisplay = `${numericMetric.toFixed(1)}°C`;
+            }
             peakSub = `Cell ${item.cell_id}`;
           }
 
@@ -1374,13 +1369,14 @@ async function initApp() {
         const alertPill = document.getElementById('hud-alert-pill');
 
         if (syncBadge) {
-          syncBadge.textContent = isDemoMode ? 'DEMO HOT OVERRIDE' : 'LIVE SYNCED';
+          syncBadge.textContent = isDemoMode ? t('demoOverride') : t('liveSynced');
           syncBadge.classList.toggle('demo', isDemoMode);
         }
         if (syncDot) syncDot.classList.toggle('demo', isDemoMode);
         if (syncTime) {
           const genAt = rawForecastData?.metadata?.generated_at;
-          syncTime.textContent = genAt ? `UTC ${genAt.replace('T', ' ').replace('Z', '')}` : 'Local snapshot';
+          const f = formatForecastFreshness(genAt, activeLang);
+          syncTime.textContent = f ? f.label : 'Local snapshot';
         }
         if (modePill) modePill.textContent = MODE_NAMES[activeProp] || activeProp;
         if (covPill) {
@@ -1402,9 +1398,9 @@ async function initApp() {
         const critLabelEl = document.getElementById('kpi-critical-label');
         const highLabelEl = document.getElementById('kpi-high-label');
         const peakLabelEl = document.getElementById('kpi-peak-label');
-        if (critLabelEl) critLabelEl.textContent = activeProp === 'rail_stress_tier' ? 'Critical CWR' : 'Critical / Strong';
-        if (highLabelEl) highLabelEl.textContent = activeProp === 'rail_stress_tier' ? 'High CWR' : 'High / Elevated';
-        if (peakLabelEl) peakLabelEl.textContent = activeProp === 'rail_stress_tier' ? 'Peak T_rail' : (activeProp === 'forecast_tier' ? 'Peak Z-Score' : 'Peak Temp');
+        if (critLabelEl) critLabelEl.textContent = activeProp === 'rail_stress_tier' ? tTier('critical_cwr_stress') : tTier(activeProp === 'forecast_tier' ? 'strong_anomaly' : 'extreme');
+        if (highLabelEl) highLabelEl.textContent = activeProp === 'rail_stress_tier' ? tTier('high_cwr_stress') : tTier(activeProp === 'forecast_tier' ? 'elevated_anomaly' : 'high');
+        if (peakLabelEl) peakLabelEl.textContent = activeProp === 'rail_stress_tier' ? 'Peak T_rail (modeled)' : (activeProp === 'forecast_tier' ? 'Peak Z-score (modeled)' : 'Peak Combined Score (0–1)');
 
         const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
         setEl('kpi-critical-val', String(criticalCells));
@@ -1570,7 +1566,7 @@ async function initApp() {
         setTxt('.panel-header h1', 'appTitle');
         setTxt('.panel-header .subtitle', 'appSubtitle');
         setTxt('.header-tag', 'headerTag');
-        setTxt('#demo-badge', 'demoBadge');
+        setTxt('#demo-badge', 'simBannerText');
         setTxt('#btn-forecast', 'modeForecast');
         setTxt('#btn-rail-temp', 'modeRailTemp');
         setTxt('#btn-combined', 'modeCombined');
@@ -1615,6 +1611,9 @@ async function initApp() {
         renderFilterControls(updateLayerFilter);
         renderSummary();
         renderDashboard();
+        if (rawForecastData?.metadata?.generated_at) {
+          updateForecastTimestampAndStaleness(rawForecastData.metadata.generated_at);
+        }
       }
 
       const langToggleBtn = document.getElementById('lang-toggle-btn');

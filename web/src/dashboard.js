@@ -13,9 +13,9 @@ import {
   TIER_META,
   applySyntheticHotSpell,
   escapeHtml,
+  formatForecastFreshness,
   getStoredDemo,
   getStoredMode,
-  parseForecastTimestamp,
   restoreRealForecast,
   setStoredDemo,
   setStoredMode,
@@ -45,12 +45,12 @@ function getActiveTierList() {
 function updateTimestampAndStaleness(rawTs) {
   const timeEl = document.getElementById('dash-sync-time');
   const staleBanner = document.getElementById('staleness-banner');
-  const parsed = parseForecastTimestamp(rawTs);
+  const parsed = formatForecastFreshness(rawTs, activeLang);
   if (!parsed) return;
-  if (timeEl) timeEl.textContent = `UTC ${parsed.iso.replace('T', ' ').replace('Z', '')}`;
+  if (timeEl) timeEl.textContent = parsed.label;
   if (staleBanner) {
     if (parsed.hoursOld > 48) {
-      staleBanner.textContent = `⚠️ Forecast may be out of date (generated ${Math.round(parsed.hoursOld)}h ago).`;
+      staleBanner.textContent = `Forecast data may be out of date (updated ${Math.round(parsed.hoursOld)} h ago).`;
       staleBanner.style.display = 'block';
     } else {
       staleBanner.textContent = '';
@@ -136,9 +136,15 @@ function renderDashboardPage() {
 
     if (numericMetric > peakVal) {
       peakVal = numericMetric;
-      peakDisplay = activeProp === 'rail_stress_tier'
-        ? `${numericMetric.toFixed(1)}°C`
-        : (activeProp === 'forecast_tier' ? `${numericMetric >= 0 ? '+' : ''}${numericMetric.toFixed(2)} σ` : `${numericMetric.toFixed(1)}°C`);
+      if (activeProp === 'rail_stress_tier') {
+        peakDisplay = `${numericMetric.toFixed(1)}°C`;
+      } else if (activeProp === 'forecast_tier') {
+        peakDisplay = `${numericMetric >= 0 ? '+' : ''}${numericMetric.toFixed(2)} σ`;
+      } else if (activeProp === 'tier_rank') {
+        peakDisplay = `${numericMetric.toFixed(2)} / 1.00`;
+      } else {
+        peakDisplay = `${numericMetric.toFixed(1)}°C`;
+      }
       peakSub = `Cell ${item.cell_id}`;
     }
 
@@ -147,17 +153,37 @@ function renderDashboardPage() {
 
   scored.sort((a, b) => (a.tierCode !== b.tierCode ? a.tierCode - b.tierCode : b.numericMetric - a.numericMetric));
 
-  // Sync badge & KPIs
+  // Snapshot / simulation badge & KPIs
   const syncBadge = document.getElementById('dash-sync-badge');
   if (syncBadge) {
     syncBadge.textContent = isDemoMode ? t('demoOverride') : t('liveSynced');
     syncBadge.classList.toggle('demo', isDemoMode);
   }
+  const simBanner = document.getElementById('demo-badge');
+  if (simBanner) {
+    simBanner.textContent = t('simBannerText');
+    simBanner.style.display = isDemoMode ? 'block' : 'none';
+  }
   const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
-  setTxt('dash-coverage-pill', `${rawForecastData.metadata?.total_cells || cells.length} cells • ${rawGeojsonData.features.length.toLocaleString()} segments`);
-  setTxt('kpi-critical-label', activeProp === 'rail_stress_tier' ? 'Critical CWR (≥65°C)' : 'Critical / Strong');
-  setTxt('kpi-high-label', activeProp === 'rail_stress_tier' ? 'High CWR (≥58°C)' : 'High / Elevated');
-  setTxt('kpi-peak-label', activeProp === 'rail_stress_tier' ? 'Peak T_rail' : (activeProp === 'forecast_tier' ? 'Peak Z-Score' : 'Peak Temp'));
+  const totalCellsCount = rawForecastData.metadata?.total_cells || cells.length;
+  const fallbackCellsCount = rawForecastData.metadata?.engine_counts?.fallback ?? 0;
+  setTxt('dash-coverage-pill', `${totalCellsCount - fallbackCellsCount} of ${totalCellsCount} cells • ${rawGeojsonData.features.length.toLocaleString()} segments`);
+  setTxt('kpi-uptime-val', `${totalCellsCount - fallbackCellsCount} of ${totalCellsCount}`);
+  setTxt('kpi-uptime-sub', `cells have ERA5 baseline (${fallbackCellsCount} fallback)`);
+
+  if (activeProp === 'rail_stress_tier') {
+    setTxt('kpi-critical-label', tTier('critical_cwr_stress'));
+    setTxt('kpi-high-label', tTier('high_cwr_stress'));
+    setTxt('kpi-peak-label', 'Peak T_rail (modeled)');
+  } else if (activeProp === 'forecast_tier') {
+    setTxt('kpi-critical-label', tTier('strong_anomaly'));
+    setTxt('kpi-high-label', tTier('elevated_anomaly'));
+    setTxt('kpi-peak-label', 'Peak Z-score (modeled)');
+  } else {
+    setTxt('kpi-critical-label', tTier('extreme'));
+    setTxt('kpi-high-label', tTier('high'));
+    setTxt('kpi-peak-label', activeProp === 'tier_air' ? 'Peak Air P95' : (activeProp === 'tier_soil' ? 'Peak Ground P95' : 'Peak Combined Score (0–1)'));
+  }
   setTxt('kpi-critical-val', String(critCells));
   setTxt('kpi-critical-sub', `${critKm.toFixed(1)} km`);
   setTxt('kpi-high-val', String(highCells));
@@ -181,9 +207,6 @@ function renderDashboardPage() {
         const maxStr = p.forecast_max_c != null ? `${Number(p.forecast_max_c).toFixed(1)}°C` : '—';
         const zStr = p.forecast_z != null ? `${Number(p.forecast_z) >= 0 ? '+' : ''}${Number(p.forecast_z).toFixed(2)} σ` : '—';
         const trStr = p.peak_rail_temp_c != null ? `${Number(p.peak_rail_temp_c).toFixed(1)}°C` : '—';
-        const ndStr = p.rail_delta_from_neutral_c != null
-          ? ` (${Number(p.rail_delta_from_neutral_c) >= 0 ? '+' : ''}${Number(p.rail_delta_from_neutral_c).toFixed(1)}°C)`
-          : '';
         const focusUrl = `./?focus_cell=${encodeURIComponent(entry.cell_id)}&mode=${encodeURIComponent(activeProp)}&demo=${isDemoMode ? '1' : '0'}`;
         return `
           <tr>
@@ -193,7 +216,7 @@ function renderDashboardPage() {
             <td><span class="rank-tier-pill" style="background-color: ${meta.color};">${escapeHtml(tTier(entry.tier))}</span></td>
             <td class="col-num">${meanStr} / ${maxStr}</td>
             <td class="col-num"><strong>${zStr}</strong></td>
-            <td class="col-num">${trStr}${ndStr}</td>
+            <td class="col-num" title="Modeled estimate of peak rail-head steel temperature">${trStr}</td>
             <td class="col-num">${entry.totalKm.toFixed(1)} km</td>
             <td><a class="focus-3d-btn" href="${focusUrl}">${escapeHtml(t('focus3D'))} →</a></td>
           </tr>
@@ -221,7 +244,7 @@ function renderDashboardPage() {
       .join('');
     summaryEl.innerHTML = `
       <table class="data-table">
-        <thead><tr><th>Risk Tier</th><th class="col-num">Track Length</th><th class="col-num">Network Share</th></tr></thead>
+        <thead><tr><th>Relative Band</th><th class="col-num">Track Length</th><th class="col-num">Network Share</th></tr></thead>
         <tbody>${rows}</tbody>
         <tfoot><tr><th>Total</th><th class="col-num">${totalKm.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</th><th class="col-num">100.0%</th></tr></tfoot>
       </table>`;
@@ -240,24 +263,25 @@ function applyLanguage(lang) {
   });
   const demoBtn = document.getElementById('demo-toggle-btn');
   if (demoBtn) demoBtn.textContent = isDemoMode ? t('exitDemo') : t('demoHot');
+  const syncBtn = document.getElementById('dashboard-sync-btn');
+  if (syncBtn && !syncBtn.disabled) syncBtn.textContent = t('syncNow');
+  if (rawForecastData?.metadata?.generated_at) {
+    updateTimestampAndStaleness(rawForecastData.metadata.generated_at);
+  }
   renderDashboardPage();
 }
 
 async function checkOpsHealth() {
   const mini = document.getElementById('dash-ops-mini-status');
-  const upVal = document.getElementById('kpi-uptime-val');
-  const upSub = document.getElementById('kpi-uptime-sub');
   const apiBase = (import.meta.env.VITE_OPS_API_URL || 'http://127.0.0.1:8787').replace(/\/$/, '');
   try {
     const r = await fetch(`${apiBase}/api/health`);
     if (!r.ok) throw new Error('offline');
-    const h = await r.json();
+    await r.json();
     if (mini) {
-      mini.textContent = `SQLite Online • Uptime ${h.uptime_pct}%`;
+      mini.textContent = 'Local SQLite Connected';
       mini.className = 'ops-status-pill online';
     }
-    if (upVal) upVal.textContent = `${h.uptime_pct}%`;
-    if (upSub) upSub.textContent = `787/787 ERA5 • ${h.total_checks} probes`;
   } catch {
     if (mini) {
       mini.textContent = 'Static Mode (Local DB Offline)';

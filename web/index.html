@@ -22,7 +22,7 @@
       </div>
       <div class="topbar-right">
         <button id="lang-toggle-btn" class="topbar-btn" type="button" title="Switch Language (English / Urdu RTL)" aria-label="Switch Language">اردو</button>
-        <button id="demo-toggle-btn" class="demo-btn" type="button" title="Simulate a summer hot spell (?demo=hot)">DEMO HOT</button>
+        <button id="demo-toggle-btn" class="demo-btn" type="button" title="Run synthetic hot-spell simulation (not a real forecast)">Simulate heatwave</button>
         <button id="ops-console-toggle-btn" class="topbar-btn" type="button" aria-label="Open Governance and Operations Console">
           <span>🔐</span>
           <span id="ops-btn-user-label" data-default-label="Admin / Ops">Admin / Ops</span>
@@ -51,28 +51,28 @@
           <div class="header-tag">ALL-PAKISTAN ERA5 (787/787)</div>
           <button id="sidebar-collapse-btn" class="collapse-btn" type="button" title="Collapse panel" aria-label="Collapse panel">✕</button>
         </div>
-        <div id="demo-badge" class="demo-badge" style="display: none;">DEMO MODE ACTIVE (?demo=hot)</div>
+        <div id="demo-badge" class="demo-badge" style="display: none;">SIMULATION - not a forecast</div>
 
         <h1>Pakistan ThermoRail</h1>
-        <p class="subtitle">1991–2020 ERA5 Anomaly &amp; Physical Rail Steel Temp (T<sub>rail</sub>)</p>
+        <p class="subtitle">1991–2020 ERA5 Relative Anomaly &amp; Modeled Rail Steel Temp (<abbr title="Modeled rail-head steel surface temperature estimate (not an in-situ track thermometer)">T<sub>rail</sub></abbr>)</p>
         <p id="forecast-time-line" class="forecast-meta-time">Loading forecast timestamp...</p>
         <p id="status-line" class="status-line">Loading pipeline data...</p>
 
-        <!-- Alert Banners -->
+        <!-- Status Banners -->
         <div id="staleness-banner" class="alert-banner warning" style="display: none;"></div>
         <div id="all-clear-banner" class="alert-banner info" style="display: none;"></div>
       </header>
 
       <section class="panel-section">
-        <span class="section-title">Operational Metric Mode</span>
-        <div class="toggle-group" role="group" aria-label="Live Operational Mode">
-          <button type="button" class="toggle-btn active" data-prop="forecast_tier" id="btn-forecast">Forecast (7-Day)</button>
-          <button type="button" class="toggle-btn" data-prop="rail_stress_tier" id="btn-rail-temp">Rail Temp (T<sub>rail</sub>)</button>
+        <span class="section-title">Map Lens</span>
+        <div class="toggle-group" role="group" aria-label="Forecast and Modeled Steel Temp Modes">
+          <button type="button" class="toggle-btn active" data-prop="forecast_tier" id="btn-forecast" title="7-day forecast daily mean compared against local 1991–2020 climate normal (sigma Z-score)">Forecast (7-Day)</button>
+          <button type="button" class="toggle-btn" data-prop="rail_stress_tier" id="btn-rail-temp" title="Modeled estimate of peak rail-head steel temperature from forecast air max, solar radiation, and wind (not measured)">Rail Temp (T<sub>rail</sub>, modeled)</button>
         </div>
         <div class="toggle-group toggle-group-secondary" role="group" aria-label="Historical Exposure Mode">
-          <button type="button" class="toggle-btn" data-prop="tier_rank" id="btn-combined">Combined (Hist)</button>
-          <button type="button" class="toggle-btn" data-prop="tier_air" id="btn-air">Air (P95)</button>
-          <button type="button" class="toggle-btn" data-prop="tier_soil" id="btn-soil">Ground (P95)</button>
+          <button type="button" class="toggle-btn" data-prop="tier_rank" id="btn-combined" title="Combined historical May–June heat-exposure rank across the national rail network (relative share bands)">Combined (Hist)</button>
+          <button type="button" class="toggle-btn" data-prop="tier_air" id="btn-air" title="P95 = 95th percentile (top 5% hottest days) of historical May–June daily air temperature">Air (P95)</button>
+          <button type="button" class="toggle-btn" data-prop="tier_soil" id="btn-soil" title="P95 = 95th percentile (top 5% hottest days) of historical May–June ground/soil temperature">Ground (P95)</button>
         </div>
       </section>
 
@@ -90,7 +90,7 @@
 
       <section class="panel-section">
         <div class="section-header-inline">
-          <span class="section-title" id="tier-section-title">Anomaly Tiers</span>
+          <span class="section-title" id="tier-section-title">Relative Anomaly Bands</span>
           <span class="section-subtitle">Uncheck to filter</span>
         </div>
         <div class="filter-list" id="tier-filter-list"></div>
@@ -108,15 +108,15 @@
             <span class="line-sample solid-sample"></span>
             <span class="engine-badge-sample badge-punjab">All-Pakistan 1991–2020 ERA5 (787/787)</span>
           </div>
-          <p class="engine-desc"><strong>Statistical Anomaly:</strong> Daily mean Z-score vs. 1991–2020 WMO normal (&plusmn;7-day DOY window), gated by May–June daily mean P95 &minus; 3&deg;C across all 787 cells (0 fallback).</p>
-          <p class="engine-desc" style="margin-top: 4px; color: #92400e;"><em>Note: The forecast model ran ~0.9&deg;C cooler than ERA5 in central Punjab; inter-annual bias correction was rejected after degrading southern corridor points (&gt;0.3&deg;C), so live anomalies run uncorrected and may be slightly understated.</em></p>
+          <p class="engine-desc"><strong>Statistical Anomaly:</strong> Daily mean <abbr title="Standard deviations (sigma) above or below the local 1991–2020 daily mean normal">Z-score (&sigma;)</abbr> vs. 1991–2020 WMO normal (&plusmn;7-day DOY window), gated by May–June daily mean <abbr title="95th percentile (top 5% hottest days)">P95</abbr> &minus; 3&deg;C across all 787 cells (0 fallback).</p>
+          <p class="engine-desc" style="margin-top: 4px; color: #92400e;"><em>Note: The forecast model ran ~0.9&deg;C cooler than ERA5 in central Punjab; inter-annual bias correction was rejected after degrading southern corridor points (&gt;0.3&deg;C), so forecast anomalies run uncorrected and may be slightly understated.</em></p>
         </div>
         <div class="engine-legend-box">
           <div class="engine-heading-row">
             <span class="line-sample solid-sample" style="background-color: #b45309;"></span>
-            <span class="engine-badge-sample badge-national">Physical Rail Steel Temp (T<sub>rail</sub>)</span>
+            <span class="engine-badge-sample badge-national">Modeled Rail Steel Temp (T<sub>rail</sub>)</span>
           </div>
-          <p class="engine-desc"><strong>CWR Thermal Proxy:</strong> Steady-state solar &amp; wind uplift over daily max air temp (capped at +22&deg;C), compared against a 40&deg;C hot-climate CWR neutral reference (Watch &ge;50&deg;C, High &ge;58&deg;C, Critical &ge;65&deg;C).</p>
+          <p class="engine-desc"><strong>Modeled Estimate:</strong> Steady-state solar &amp; wind uplift over daily max air temp (capped at +22&deg;C), grouped into modeled steel-temperature bands (&lt;50&deg;C, 50–57.9&deg;C, 58–64.9&deg;C, &ge;65&deg;C).</p>
         </div>
       </section>
 
@@ -149,7 +149,7 @@
           <button type="button" class="ops-tab-btn active" data-tab="accounts" data-i18n="tabAccounts">Auth &amp; Accounts</button>
           <button type="button" class="ops-tab-btn" data-tab="audit" data-i18n="tabAudit">Audit Log</button>
           <button type="button" class="ops-tab-btn" data-tab="activity" data-i18n="tabActivity">Activity Log</button>
-          <button type="button" class="ops-tab-btn" data-tab="uptime" data-i18n="tabUptime">Uptime &amp; Backups</button>
+          <button type="button" class="ops-tab-btn" data-tab="uptime" data-i18n="tabUptime">Probes &amp; Backups</button>
         </nav>
         <section class="ops-tab-pane" data-pane="accounts" style="display: flex;">
           <div class="ops-policy-banner" data-i18n="noPublicSignup">Admin-only provisioning. Public self-registration is disabled.</div>
@@ -251,7 +251,7 @@
         </section>
         <section class="ops-tab-pane" data-pane="uptime" style="display: none;">
           <div class="dash-kpi-strip" style="grid-template-columns: repeat(3, 1fr);">
-            <div class="dash-kpi-card kpi-peak"><span class="kpi-label">Overall Uptime</span><span class="kpi-value" id="ops-uptime-pct">—</span><span class="kpi-sub">Rolling probe history</span></div>
+            <div class="dash-kpi-card kpi-peak"><span class="kpi-label">Probe Pass Rate</span><span class="kpi-value" id="ops-uptime-pct">—</span><span class="kpi-sub">Local session only (not SLA)</span></div>
             <div class="dash-kpi-card"><span class="kpi-label">Avg Latency</span><span class="kpi-value" id="ops-avg-latency">—</span><span class="kpi-sub">DB + Feeds + API</span></div>
             <div class="dash-kpi-card"><span class="kpi-label">Total Probes</span><span class="kpi-value" id="ops-total-checks">0</span><span class="kpi-sub">Logged in SQLite</span></div>
           </div>
@@ -263,7 +263,7 @@
           <h3 class="ops-card-title">Endpoint &amp; Feed Reachability</h3>
           <div class="ops-table-wrap">
             <table class="ops-table">
-              <thead><tr><th>Target</th><th>Uptime</th><th>Avg Latency</th><th>Last Checked</th></tr></thead>
+              <thead><tr><th>Target</th><th>Pass Rate</th><th>Avg Latency</th><th>Last Checked</th></tr></thead>
               <tbody id="ops-uptime-targets-tbody"></tbody>
             </table>
           </div>
