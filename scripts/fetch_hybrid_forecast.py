@@ -130,11 +130,13 @@ def get_memory_usage_mb():
     return process.memory_info().rss / (1024 * 1024)
 
 
-def fetch_live_daily_forecasts(cells_df, cache_file="live_forecast_cache.json"):
+def fetch_live_daily_forecasts(cells_df, grid_points_lookup=None, cache_file="live_forecast_cache.json"):
     """
-    Fetches 7-day hourly and daily temperature forecasts for all 787 cell centroids.
-    Extracts 24-hour daily means and daily maximums.
-    Uses batching of 50 locations per call with caching and exponential retry backoff.
+    Fetches 7-day hourly and daily temperature forecasts from Open-Meteo.
+    Queries at each cell's snapped ERA5 grid point (gp_lat, gp_lon) when available so
+    the forecast and 1991-2020 ERA5 baseline share the exact same location and elevation,
+    eliminating terrain/elevation mismatch artefacts and deduplicating API calls across
+    cells that share a grid point.
     """
     total_cells = len(cells_df)
     results = {}
@@ -154,17 +156,43 @@ def fetch_live_daily_forecasts(cells_df, cache_file="live_forecast_cache.json"):
             except Exception as e:
                 print(f"Cache load failed: {e}. Fetching fresh data...")
 
-    print(f"Fetching fresh 7-day hourly & daily forecast from Open-Meteo for {total_cells} cells...")
-    total_batches = math.ceil(total_cells / BATCH_SIZE)
+    # Build deduplicated query list: unique snapped ERA5 grid points (or cell centroid if unmapped)
+    query_targets = []  # list of (key, lat, lon, [cell_ids], fallback_air_max)
+    target_index = {}
+    for _, row in cells_df.iterrows():
+        c_id = row["cell_id"]
+        in_cov = bool(row.get("in_grid_coverage", False))
+        gp_id = row.get("nearest_grid_point_id") if in_cov else None
+        if grid_points_lookup and gp_id and gp_id in grid_points_lookup:
+            q_key = gp_id
+            q_lat, q_lon = grid_points_lookup[gp_id]
+        else:
+            q_key = f"cell:{c_id}"
+            q_lat, q_lon = float(row["api_lat"]), float(row["api_lon"])
+
+        if q_key not in target_index:
+            target_index[q_key] = len(query_targets)
+            query_targets.append({
+                "key": q_key,
+                "lat": q_lat,
+                "lon": q_lon,
+                "cell_ids": [c_id],
+                "fallback_air_max": float(row.get("air_max_c", 35.0)) if pd.notnull(row.get("air_max_c")) else 35.0,
+            })
+        else:
+            query_targets[target_index[q_key]]["cell_ids"].append(c_id)
+
+    total_targets = len(query_targets)
+    print(f"Fetching fresh 7-day hourly & daily forecast from Open-Meteo for {total_targets} unique grid points (covering {total_cells} cells)...")
+    total_batches = math.ceil(total_targets / BATCH_SIZE)
 
     for b in range(total_batches):
         start_idx = b * BATCH_SIZE
-        end_idx = min(start_idx + BATCH_SIZE, total_cells)
-        sub_df = cells_df.iloc[start_idx:end_idx]
+        end_idx = min(start_idx + BATCH_SIZE, total_targets)
+        batch_targets = query_targets[start_idx:end_idx]
 
-        lats = sub_df["api_lat"].tolist()
-        lons = sub_df["api_lon"].tolist()
-        cell_ids = sub_df["cell_id"].tolist()
+        lats = [t["lat"] for t in batch_targets]
+        lons = [t["lon"] for t in batch_targets]
 
         params = {
             "latitude": lats,
@@ -190,7 +218,7 @@ def fetch_live_daily_forecasts(cells_df, cache_file="live_forecast_cache.json"):
                         data = [data]
 
                     for i, loc in enumerate(data):
-                        c_id = cell_ids[i]
+                        target = batch_targets[i]
                         d = loc.get("daily", {})
                         dates = d.get("time", [])
                         max_temps = [v for v in d.get("temperature_2m_max", []) if v is not None]
@@ -224,7 +252,7 @@ def fetch_live_daily_forecasts(cells_df, cache_file="live_forecast_cache.json"):
                                     mean_temps.append(25.0)
 
                         if dates and max_temps:
-                            results[c_id] = {
+                            entry = {
                                 "dates": dates,
                                 "daily_max_c": max_temps,
                                 "daily_mean_c": mean_temps,
@@ -232,14 +260,16 @@ def fetch_live_daily_forecasts(cells_df, cache_file="live_forecast_cache.json"):
                                 "wind_speed_10m_max": wind_maxes,
                             }
                         else:
-                            # Fallback if specific cell returned empty
-                            results[c_id] = {
+                            fb_max = target["fallback_air_max"]
+                            entry = {
                                 "dates": [datetime.date.today().isoformat()],
-                                "daily_max_c": [float(sub_df.iloc[i].get("air_max_c", 35.0))],
-                                "daily_mean_c": [float(sub_df.iloc[i].get("air_max_c", 35.0)) - 6.0],
+                                "daily_max_c": [fb_max],
+                                "daily_mean_c": [fb_max - 6.0],
                                 "shortwave_radiation_sum": [None],
                                 "wind_speed_10m_max": [None],
                             }
+                        for c_id in target["cell_ids"]:
+                            results[c_id] = entry
                     success = True
                     break
                 elif resp.status_code == 429:
@@ -501,8 +531,18 @@ def run_pipeline():
     total_cells = len(df_cells)
     print(f"Loaded {total_cells} cells.")
 
-    # 2. Fetch live 7-day hourly & daily forecasts
-    forecast_data = fetch_live_daily_forecasts(df_cells)
+    grid_points_csv = "pakistan_grid_points.csv"
+    grid_points_lookup = {}
+    if os.path.exists(grid_points_csv):
+        df_gp = pd.read_csv(grid_points_csv)
+        grid_points_lookup = {
+            r["grid_point_id"]: (float(r["lat"]), float(r["lon"]))
+            for _, r in df_gp.iterrows()
+        }
+        print(f"Loaded {len(grid_points_lookup)} ERA5 grid point coordinates from {grid_points_csv} for elevation-matched forecasting.")
+
+    # 2. Fetch live 7-day hourly & daily forecasts (at snapped ERA5 grid points)
+    forecast_data = fetch_live_daily_forecasts(df_cells, grid_points_lookup=grid_points_lookup)
 
     # 3. Evaluate each cell with hybrid scoring and heat gate
     print("\nEvaluating hybrid risk tiers and heat risk gate across all cells...")
