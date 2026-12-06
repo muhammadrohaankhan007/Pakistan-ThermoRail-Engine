@@ -29,6 +29,15 @@ A web map and heat-exposure monitoring prototype for Pakistan's railway network,
   5. `requirements.txt` (Python runtime dependencies including `psutil`)
 - **Front-End Map & Dashboard (`web/`):** MapLibre GL JS interface with OpenFreeMap Positron basemap, forecast anomaly and continuous modeled rail-temp ($T_{\text{rail}}$) lenses, historical P95 layers, corridor quick-jump navigation, synthetic heatwave simulation mode, and track popups.
 
+## Known Limitations
+- **Relative tiers, not danger thresholds:** Forecast tiers measure departures from the local 1991–2020 ERA5 daily mean normal (gated by the May–June P95 − 3°C threshold), and historical tiers represent relative network rank shares. Neither is a deterministic track-failure or safety threshold.
+- **Unsourced experimental $T_{\text{rail}}$ formula:** The rail-head steel temperature model (`T_rail`) is an experimental energy-balance estimate whose parameters are not sourced from a cited railway standard. The UI renders it on a continuous colour scale without named cut-offs; it is not a substitute for in-situ trackside rail thermometers or local destressing records.
+- **Forecast-model bias is not corrected:** Open-Meteo's operational forecast model shows regional bias against ERA5 (`-0.80°C` mean across 10 Punjab/KP points; `-0.48°C` mean across 10 Sindh/Balochistan/KP points, ranging from `-2.46°C` in KP to `+1.04°C` in Sukkur). Inter-annual bias correction was tested on `bias-correction` and rejected after degrading southern corridor points beyond `0.3°C`, so the live pipeline runs uncorrected (`APPLY_BIAS_CORRECTION = False`).
+- **No validation against real thermal rail incidents:** Per [A2_INCIDENT_AUDIT.md](A2_INCIDENT_AUDIT.md), `0` publicly verifiable, dated thermal rail-buckling or sun-kink incidents were found in open Pakistan Railways sources; `4` major May–August ML-1 derailments (2021–2025) were transparently logged and excluded per official non-thermal inquiry findings.
+- **Machine-translated Urdu strings:** Urdu UI translations in `web/src/i18n.js` are machine-translated and require review by a native Urdu speaker before operational use.
+- **Non-commercial weather API:** Open-Meteo free tier usage is non-commercial; operational or commercial deployments require an Open-Meteo subscription.
+- **Simulated demo mode:** The `Simulate heatwave` toggle injects synthetic hot-spell values for demonstration and is not a real forecast.
+
 ## Limits & Operational Disclaimers
 - Statistical Z-scores denote climatological deviations relative to 1991–2020 normal, not deterministic track-failure thresholds.
 - $T_{\text{rail}}$ is a modeled steel surface estimate (formula not sourced from a cited railway standard) assuming dark oxidized steel ($\alpha = 0.80$) on unshaded ballast; it is **not** a substitute for in-situ trackside rail thermometers or local destressing records.
