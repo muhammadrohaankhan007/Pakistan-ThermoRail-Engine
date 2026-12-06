@@ -1478,8 +1478,16 @@ async function initApp() {
           const upliftStr = p.rail_temp_uplift_c != null ? `+${Number(p.rail_temp_uplift_c).toFixed(1)} °C` : '—';
           const gpStr = p.grid_point_id ? `${escapeHtml(p.grid_point_id)} (${Number(p.dist_to_grid_point_km || 0).toFixed(1)} km)` : '—';
 
-          rows.push(['Forecast Daily Mean', meanTempStr, `Open-Meteo · ${peakDayStr} · ${t('segModeled')}`]);
-          rows.push(['Forecast Daily Max', maxTempStr, `Open-Meteo · ${peakDayStr} · ${t('segModeled')}`]);
+          const gpIdLabel = p.grid_point_id ? escapeHtml(p.grid_point_id) : '—';
+          const elevPart = p.grid_point_elevation_m != null
+            ? (activeLang === 'ur' ? `بلندی ${Number(p.grid_point_elevation_m).toFixed(0)} m` : `elevation ${Number(p.grid_point_elevation_m).toFixed(0)} m`)
+            : t('segElevUnavailable');
+          const forecastSourceText = t('segForecastSourceTpl')
+            .replace('{gp}', gpIdLabel)
+            .replace('{elev}', elevPart);
+
+          rows.push(['Forecast Daily Mean', meanTempStr, `${forecastSourceText} · ${peakDayStr} · ${t('segModeled')}`]);
+          rows.push(['Forecast Daily Max', maxTempStr, `${forecastSourceText} · ${peakDayStr} · ${t('segModeled')}`]);
           rows.push(['Daily Mean Z-Score (σ)', zScoreStr, `ERA5 baseline · 1991–2020 · ${t('segModeled')}`]);
           rows.push(['Peak Rail Steel Temp (T_rail)', railTempStr, `Energy balance (formula not sourced) · Next 7 d · ${t('segModeled')}`]);
           rows.push(['Solar + Wind Uplift', upliftStr, `Energy balance (formula not sourced) · Next 7 d · ${t('segModeled')}`]);
