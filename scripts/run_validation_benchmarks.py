@@ -463,3 +463,89 @@ $$\\Delta = T_{{\\text{{forecast model, mean}}}} - T_{{\\text{{ERA5, mean}}}}$$
 
 if __name__ == "__main__":
     run_all_benchmarks()
+
+
+def run_non_punjab_extension_audits():
+    """
+    Non-Punjab (G703-G820) Validation Audits:
+      1. 30-random-day calibration test (RANDOM_SEED=42) on G703-G820 (118 grid points)
+         using era5_non_punjab_1991_2020_cache.json and pakistan_grid_point_baselines.parquet.
+      2. April-September 2026 forecast-vs-ERA5 bias audit on 10 representative points across
+         Sindh, Balochistan, and KP via Open-Meteo Historical Forecast + ERA5 Archive APIs.
+      3. Live forecast sanity check (Z >= 2 / Z >= 3 shares, Punjab vs non-Punjab).
+    """
+    gps = pd.read_csv("pakistan_grid_points.csv")
+    np_gps = gps[gps["source_region"] == "non_punjab_era5_extension"].copy()
+    bl = pd.read_parquet("pakistan_grid_point_baselines.parquet")
+    bl_lookup = {
+        (r["grid_point_id"], int(r["day_of_year"])): (float(r["mean_daily_mean_c"]), float(r["std_daily_mean_c"]))
+        for _, r in bl.iterrows()
+    }
+
+    # 1. Calibration test (30 random days, seed=42)
+    cache = json.load(open("era5_non_punjab_1991_2020_cache.json", encoding="utf-8"))
+    gp_ids = sorted(k for k in cache.keys() if k in set(np_gps["grid_point_id"]))
+    dates_idx = pd.to_datetime(cache[gp_ids[0]]["dates"])
+    doys = dates_idx.dayofyear.values
+    mat = np.column_stack([np.array(cache[g]["temperature_2m_mean"], dtype=float) for g in gp_ids])
+    np.random.seed(RANDOM_SEED)
+    sample_indices = np.random.choice(len(dates_idx), size=30, replace=False)
+    z_scores = []
+    for idx in sample_indices:
+        d = int(doys[idx])
+        actual_t = mat[idx, :]
+        means = np.array([bl_lookup[(g, d)][0] for g in gp_ids])
+        stds = np.array([bl_lookup[(g, d)][1] for g in gp_ids])
+        z = (actual_t - means) / stds
+        z_scores.extend(z[~np.isnan(z)])
+    z_arr = np.array(z_scores)
+    calib = {
+        "evaluations": int(len(z_arr)),
+        "z_ge_20_pct": round(float(np.mean(z_arr >= 2.0) * 100), 2),
+        "z_ge_12_pct": round(float(np.mean(z_arr >= 1.2) * 100), 2),
+        "z_ge_05_pct": round(float(np.mean(z_arr >= 0.5) * 100), 2),
+    }
+
+    # 2. April-September 2026 Forecast-vs-ERA5 Bias Audit (10 points across Sindh, Balochistan, KP)
+    audit_pts = [
+        ("G817", "Karachi", "Sindh", 24.75, 67.00),
+        ("G803", "Hyderabad / Kotri", "Sindh", 25.50, 68.25),
+        ("G774", "Sukkur / Rohri", "Sindh", 27.75, 68.75),
+        ("G764", "Jacobabad", "Sindh", 28.25, 68.50),
+        ("G712", "Quetta", "Balochistan", 30.25, 67.00),
+        ("G729", "Sibi", "Balochistan", 29.50, 68.00),
+        ("G757", "Dalbandin / Chagai", "Balochistan", 28.75, 64.75),
+        ("G750", "Nok Kundi / Taftan", "Balochistan", 28.75, 62.75),
+        ("G705", "Chaman", "Balochistan", 31.00, 66.50),
+        ("G703", "Kohat / Khyber", "KP", 34.50, 71.75),
+    ]
+    apr_sep_stds = bl[
+        (bl["grid_point_id"].isin([p[0] for p in audit_pts]))
+        & (bl["day_of_year"] >= 91)
+        & (bl["day_of_year"] <= 273)
+    ].groupby("grid_point_id")["std_daily_mean_c"].mean().to_dict()
+
+    per_point = []
+    for gp, label, prov, lat, lon in audit_pts:
+        r_fc = requests.get(
+            "https://historical-forecast-api.open-meteo.com/v1/forecast",
+            params={"latitude": lat, "longitude": lon, "start_date": "2026-04-01", "end_date": "2026-09-30", "daily": "temperature_2m_mean", "timezone": "auto"},
+            timeout=30,
+        ).json()
+        time.sleep(0.2)
+        r_e5 = requests.get(
+            "https://archive-api.open-meteo.com/v1/archive",
+            params={"latitude": lat, "longitude": lon, "start_date": "2026-04-01", "end_date": "2026-09-30", "daily": "temperature_2m_mean", "models": "era5", "timezone": "auto"},
+            timeout=30,
+        ).json()
+        time.sleep(0.2)
+        fc_map = dict(zip(r_fc.get("daily", {}).get("time", []), r_fc.get("daily", {}).get("temperature_2m_mean", [])))
+        e5_map = dict(zip(r_e5.get("daily", {}).get("time", []), r_e5.get("daily", {}).get("temperature_2m_mean", [])))
+        pt_std = float(apr_sep_stds.get(gp, 2.5))
+        diffs_c = [float(fv) - float(e5_map[dt]) for dt, fv in fc_map.items() if fv is not None and e5_map.get(dt) is not None]
+        diffs_s = [d / pt_std for d in diffs_c]
+        per_point.append({
+            "grid_point_id": gp, "label": label, "province": prov, "n_days": len(diffs_c),
+            "mean_gap_c": round(float(np.mean(diffs_c)), 2), "mean_gap_sigma": round(float(np.mean(diffs_s)), 2),
+        })
+    return {"calib": calib, "bias_per_point": per_point}

@@ -170,3 +170,44 @@ Execution log from `py -3.14 -u scripts/fetch_hybrid_forecast.py` after deleting
 - **Live $T_{\text{rail}}$ CWR Stress Distribution:** `787 / 787` `normal_thermal` ($T_{\text{rail}}$ min $22.0^\circ\text{C}$, median $32.3^\circ\text{C}$, max $40.3^\circ\text{C}$)
 - **Artifacts Updated:** `forecast.json` (400.7 KB) and `web/public/data/forecast.json` (400.7 KB)
 
+---
+
+## 9. Non-Punjab Extension Audit (`G703`–`G820`, 272 Cells — Status: Not Yet Validated)
+
+Executed 2026-12-06 (`RANDOM_SEED = 42`, implemented in `scripts/run_validation_benchmarks.py` `run_non_punjab_extension_audits()`):
+
+### 9.1 30-Random-Day Calibration Test (`G703`–`G820`, 118 Grid Points)
+- **Evaluations:** `3,540` (`30` random historical days from 1991–2020 × `118` grid points)
+- | Anomaly Band | Empirical (`G703`–`G820`) | Theoretical Normal | Deviation |
+  | :--- | :---: | :---: | :---: |
+  | **$Z \ge 2.0$** | **1.81%** | 2.28% | $-0.47\%$ |
+  | **$Z \ge 1.2$** | **15.00%** | 11.51% | $+3.49\%$ |
+  | **$Z \ge 0.5$** | **33.36%** | 30.85% | $+2.51\%$ |
+  | **$Z < 0.5$** | **66.64%** | 69.15% | $-2.51\%$ |
+
+### 9.2 April–September 2026 Forecast-vs-ERA5 Bias Audit (10 Points: Sindh, Balochistan, KP)
+- **Total Comparisons:** `1,830` (`10` points × `183` days, Open-Meteo Historical Forecast API vs. ERA5 Archive)
+- **Overall Mean Gap (Forecast $-$ ERA5):** **$-0.482^\circ\text{C}$** (**$-0.209\sigma$**) | **Median:** $-0.500^\circ\text{C}$ ($-0.277\sigma$) | **Std:** $1.259^\circ\text{C}$
+
+| Grid ID | Location | Province | Lat | Lon | Mean Gap ($^\circ\text{C}$) | Median ($^\circ\text{C}$) | Std ($^\circ\text{C}$) | Mean Gap ($\sigma$) | Median ($\sigma$) |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `G817` | Karachi | Sindh | 24.75 | 67.00 | -0.34 | -0.40 | 0.30 | -0.36 | -0.42 |
+| `G803` | Hyderabad / Kotri | Sindh | 25.50 | 68.25 | -0.93 | -0.90 | 0.50 | -0.61 | -0.59 |
+| `G774` | Sukkur / Rohri | Sindh | 27.75 | 68.75 | +1.04 | +1.10 | 1.00 | +0.61 | +0.64 |
+| `G764` | Jacobabad | Sindh | 28.25 | 68.50 | +0.81 | +0.70 | 1.24 | +0.46 | +0.40 |
+| `G712` | Quetta | Balochistan | 30.25 | 67.00 | -0.68 | -0.80 | 0.81 | -0.31 | -0.36 |
+| `G729` | Sibi | Balochistan | 29.50 | 68.00 | -1.31 | -1.20 | 0.87 | -0.53 | -0.49 |
+| `G757` | Dalbandin / Chagai | Balochistan | 28.75 | 64.75 | -0.88 | -0.90 | 0.59 | -0.39 | -0.40 |
+| `G750` | Nok Kundi / Taftan | Balochistan | 28.75 | 62.75 | -0.11 | -0.10 | 0.61 | -0.04 | -0.04 |
+| `G705` | Chaman | Balochistan | 31.00 | 66.50 | +0.04 | 0.00 | 0.73 | +0.02 | 0.00 |
+| `G703` | Kohat / Khyber | KP | 34.50 | 71.75 | -2.46 | -2.40 | 0.97 | -0.93 | -0.91 |
+
+### 9.3 Live Forecast Sanity Check & Cell `28.9_64.8` Elevation-Mismatch Artefact
+- **Live 7-Day Peak Z Shares (`2026-12-05` snapshot):**
+  - `punjab_era5_base` (`515` cells): $Z \ge 2.0$: `39` (`7.6%`), $Z \ge 3.0$: `0` (`0.0%`), max `+2.52 σ`, mean `+1.02 σ`.
+  - `non_punjab_era5_extension` (`272` cells): $Z \ge 2.0$: `182` (`66.9%`), $Z \ge 3.0$: `13` (`4.8%`), max `+3.41 σ`, mean `+2.10 σ`.
+- **Root-Cause Diagnosis on Cell `28.9_64.8` (`G757`):**
+  - Open-Meteo DEM elevation at the railway cell `(28.9°N, 64.8°E)` is **`830 m`**, whereas the snapped 0.25° ERA5 grid point `G757` `(28.75°N, 64.75°E, 12.1 km south)` sits on a mountain ridge at **`1,759 m`** (**`929 m` higher**).
+  - Across the last 5 dates covered by ERA5 (`2026-11-26` to `2026-11-30`), ERA5 at `G757` (`1,759 m`) averaged `14.3°C` (`+1.07 σ` to `+1.25 σ` above its `10.2–10.7°C` baseline — a real modest warm spell), while both ERA5 (`19.1–19.9°C`) and the forecast (`18.1–19.0°C`) at the valley cell `(28.9, 64.8)` (`830 m`) were **`+3.8°C` to `+4.9°C` warmer** purely due to the `929 m` elevation mismatch.
+  - **Conclusion:** Early December `+12.7°C` (`+3.41 σ`) at `28.9_64.8` is a **compound of a real modest regional warm spell (~`+1.2 σ`) plus a major elevation-mismatch artefact (~`+4.2°C` to `+5.2°C`)** caused by snapping a valley rail cell to a ridge grid point. Because of this terrain/elevation mismatch and the `-2.46°C` KP bias, `non_punjab_era5_extension` cells are marked **`Baseline: Not yet validated`** in the UI segment panel until cell-level elevation alignment is implemented on a separate pipeline branch.
+

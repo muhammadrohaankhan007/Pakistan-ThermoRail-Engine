@@ -1484,6 +1484,10 @@ async function initApp() {
           rows.push(['Peak Rail Steel Temp (T_rail)', railTempStr, `Energy balance (formula not sourced) · Next 7 d · ${t('segModeled')}`]);
           rows.push(['Solar + Wind Uplift', upliftStr, `Energy balance (formula not sourced) · Next 7 d · ${t('segModeled')}`]);
           rows.push(['Nearest ERA5 Grid Point', gpStr, `ERA5 0.25° grid · 1991–2020 · Reference`]);
+          const gpNum = p.grid_point_id ? Number(String(p.grid_point_id).replace(/^G/i, '')) : NaN;
+          if (Number.isFinite(gpNum) && gpNum >= 703) {
+            rows.push([t('segBaselineMetric'), t('segBaselineUnvalidated'), t('segBaselineUnvalidatedProv')]);
+          }
         } else {
           const airP95 = p.air_p95_c != null ? `${Number(p.air_p95_c).toFixed(1)} °C` : '—';
           const soilP95 = p.soil_p95_c != null ? `${Number(p.soil_p95_c).toFixed(1)} °C` : '—';
