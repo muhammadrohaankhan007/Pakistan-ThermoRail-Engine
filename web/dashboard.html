@@ -27,7 +27,7 @@
         </button>
         <div id="topbar-controls" class="topbar-right">
           <button id="lang-toggle-btn" class="topbar-btn" type="button" title="Switch Language (English / Urdu RTL)" aria-label="Switch Language">اردو</button>
-          <button id="demo-toggle-btn" class="topbar-btn demo-btn" type="button" title="Run synthetic hot-spell simulation (not a real forecast)">Simulate heatwave</button>
+          <button id="demo-toggle-btn" class="topbar-btn demo-btn" type="button" title="Run synthetic hot-spell simulation (not a forecast)">Simulate heatwave</button>
           <button id="ops-console-toggle-btn" class="topbar-btn" type="button" aria-label="Open Governance and Operations Console">
             <span id="ops-btn-user-label" data-default-label="Admin / Ops" data-i18n="adminOpsBtn">Admin / Ops</span>
           </button>
@@ -59,12 +59,11 @@
       <!-- Forecast Snapshot & Metric Mode Control Bar -->
       <section class="dash-control-bar">
         <div>
-          <span class="dash-page-eyebrow" data-i18n="dashEyebrow">FORECAST SNAPSHOT // ALL-PAKISTAN ERA5 (787/787)</span>
           <h1 class="dash-page-title" data-i18n="dashTitle">Operations Dashboard</h1>
           <div class="dash-meta-row">
             <span class="sync-status-badge" id="dash-sync-badge">Forecast snapshot</span>
             <span class="ops-mono" id="dash-sync-time">Loading forecast timestamp...</span>
-            <span id="dash-coverage-pill">787 of 787 cells • 10,216 segments</span>
+            <span id="dash-coverage-pill">787 of 787 cells, 10,216 segments</span>
           </div>
           <div id="staleness-banner" class="alert-banner warning" style="display: none;"></div>
         </div>
@@ -181,7 +180,6 @@
       <div class="ops-modal">
         <header class="ops-modal-header">
           <div>
-            <span class="dash-eyebrow">THERMORAIL GOVERNANCE &amp; PERSISTENCE</span>
             <h2 class="dash-title" data-i18n="opsConsoleTitle">Governance &amp; Operations Console</h2>
           </div>
           <div class="ops-header-right">

@@ -231,8 +231,8 @@ function renderDashboardPage() {
   const fallbackCellsCount = rawForecastData.metadata?.engine_counts?.fallback ?? 0;
   const coveredCount = totalCellsCount - fallbackCellsCount;
   setTxt('dash-coverage-pill', activeLang === 'ur'
-    ? `${totalCellsCount} میں سے ${coveredCount} سیلز • ${rawGeojsonData.features.length.toLocaleString()} حصے`
-    : `${coveredCount} of ${totalCellsCount} cells • ${rawGeojsonData.features.length.toLocaleString()} segments`);
+    ? `${totalCellsCount} میں سے ${coveredCount} سیلز، ${rawGeojsonData.features.length.toLocaleString()} حصے`
+    : `${coveredCount} of ${totalCellsCount} cells, ${rawGeojsonData.features.length.toLocaleString()} segments`);
   setTxt('kpi-uptime-val', activeLang === 'ur' ? `${coveredCount} / ${totalCellsCount}` : `${coveredCount} of ${totalCellsCount}`);
   setTxt('kpi-uptime-sub', t('dataCoverageSub'));
 
@@ -321,7 +321,7 @@ function renderDashboardPage() {
             <td class="col-num ltr-num" dir="ltr"><strong>${zStr}</strong></td>
             <td class="col-num ltr-num" dir="ltr" title="Modeled estimate of peak rail-head steel temperature (formula not sourced)">${trStr}</td>
             <td class="col-num ltr-num" dir="ltr">${entry.totalKm.toFixed(1)} km</td>
-            <td><a class="focus-3d-btn" href="${focusUrl}">${escapeHtml(t('focus3D'))} →</a></td>
+            <td><a class="focus-3d-btn" href="${focusUrl}">${escapeHtml(t('focus3D'))}</a></td>
           </tr>
         `;
       })

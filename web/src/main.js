@@ -1360,7 +1360,7 @@ async function initApp() {
           'line-cap': 'butt'
         },
         paint: {
-          'line-color': '#fef3c7',
+          'line-color': '#f8fafc',
           'line-dasharray': [1.6, 2.4],
           'line-width': [
             'interpolate', ['linear'], ['zoom'],
@@ -1486,12 +1486,12 @@ async function initApp() {
             .replace('{gp}', gpIdLabel)
             .replace('{elev}', elevPart);
 
-          rows.push(['Forecast Daily Mean', meanTempStr, `${forecastSourceText} · ${peakDayStr} · ${t('segModeled')}`]);
-          rows.push(['Forecast Daily Max', maxTempStr, `${forecastSourceText} · ${peakDayStr} · ${t('segModeled')}`]);
-          rows.push(['Daily Mean Z-Score (σ)', zScoreStr, `ERA5 baseline · 1991–2020 · ${t('segModeled')}`]);
-          rows.push(['Peak Rail Steel Temp (T_rail)', railTempStr, `Energy balance (formula not sourced) · Next 7 d · ${t('segModeled')}`]);
-          rows.push(['Solar + Wind Uplift', upliftStr, `Energy balance (formula not sourced) · Next 7 d · ${t('segModeled')}`]);
-          rows.push(['Nearest ERA5 Grid Point', gpStr, `ERA5 0.25° grid · 1991–2020 · Reference`]);
+          rows.push(['Forecast Daily Mean', meanTempStr, `${forecastSourceText}; ${peakDayStr} (${t('segModeled')})`]);
+          rows.push(['Forecast Daily Max', maxTempStr, `${forecastSourceText}; ${peakDayStr} (${t('segModeled')})`]);
+          rows.push(['Daily Mean Z-Score (σ)', zScoreStr, `ERA5 baseline, 1991–2020 (${t('segModeled')})`]);
+          rows.push(['Peak Rail Steel Temp (T_rail)', railTempStr, `Energy balance (formula not sourced), Next 7 d (${t('segModeled')})`]);
+          rows.push(['Solar + Wind Uplift', upliftStr, `Energy balance (formula not sourced), Next 7 d (${t('segModeled')})`]);
+          rows.push(['Nearest ERA5 Grid Point', gpStr, `ERA5 0.25° grid, 1991–2020 (Reference)`]);
           const gpNum = p.grid_point_id ? Number(String(p.grid_point_id).replace(/^G/i, '')) : NaN;
           if (Number.isFinite(gpNum) && gpNum >= 703) {
             rows.push([t('segBaselineMetric'), t('segBaselineUnvalidated'), t('segBaselineUnvalidatedProv')]);
@@ -1500,9 +1500,9 @@ async function initApp() {
           const airP95 = p.air_p95_c != null ? `${Number(p.air_p95_c).toFixed(1)} °C` : '—';
           const soilP95 = p.soil_p95_c != null ? `${Number(p.soil_p95_c).toFixed(1)} °C` : '—';
           const rankScore = p.heat_score != null ? `${Number(p.heat_score).toFixed(2)} / 1.00` : '—';
-          rows.push(['Air P95', airP95, `ERA5 reanalysis · May–Jun 1991–2020 · ${t('segModeled')}`]);
-          rows.push(['Ground/Soil P95', soilP95, `ERA5 reanalysis · May–Jun 1991–2020 · ${t('segModeled')}`]);
-          rows.push(['Relative Rank Score', rankScore, `Network rank (not a probability) · 1991–2020 · ${t('segModeled')}`]);
+          rows.push(['Air P95', airP95, `ERA5 reanalysis, May–Jun 1991–2020 (${t('segModeled')})`]);
+          rows.push(['Ground/Soil P95', soilP95, `ERA5 reanalysis, May–Jun 1991–2020 (${t('segModeled')})`]);
+          rows.push(['Relative Rank Score', rankScore, `Network rank (not a probability), 1991–2020 (${t('segModeled')})`]);
         }
 
         const thisPieceKm = p.length_km != null ? `${Number(p.length_km).toFixed(2)} km` : '—';
@@ -1511,8 +1511,8 @@ async function initApp() {
         const wayKmFormatted = wayKm >= 100 ? wayKm.toFixed(1) : wayKm.toFixed(2);
         const pieceNum = (Number(p.piece) || 0) + 1;
         const totalPieces = wayInfo ? wayInfo.count : 1;
-        rows.push(['Track Piece / Way', `${thisPieceKm} (${pieceNum}/${totalPieces}, ${wayKmFormatted} km)`, `OpenStreetMap · Static · ${t('segMeasured')}`]);
-        rows.push(['Cell ID', escapeHtml(p.cell_id || '—'), `0.1° rail grid · Static · Reference`]);
+        rows.push(['Track Piece / Way', `${thisPieceKm} (${pieceNum}/${totalPieces}, ${wayKmFormatted} km)`, `OpenStreetMap, Static (${t('segMeasured')})`]);
+        rows.push(['Cell ID', escapeHtml(p.cell_id || '—'), `0.1° rail grid, Static (Reference)`]);
 
         const titleEl = document.getElementById('seg-panel-title');
         const badgesEl = document.getElementById('seg-panel-badges');
@@ -1588,7 +1588,7 @@ async function initApp() {
             ? (p.peak_rail_temp_c != null ? `${Number(p.peak_rail_temp_c).toFixed(1)}°C T_rail` : 'T_rail')
             : (p.forecast_z != null ? `${Number(p.forecast_z) >= 0 ? '+' : ''}${Number(p.forecast_z).toFixed(2)} σ` : 'ERA5');
           const zoneTitle = p.name ? `${p.name} (${p.cell_id || ''})` : `Cell ${p.cell_id || ''}`;
-          labelEl.textContent = `${zoneTitle} • ${metricStr}`;
+          labelEl.textContent = `${zoneTitle}, ${metricStr}`;
           hudEl.style.display = 'inline-flex';
         }
       }
@@ -1779,7 +1779,6 @@ async function initApp() {
 
         // Update Sync & Context UI
         const syncBadge = document.getElementById('dash-sync-badge');
-        const syncDot = document.getElementById('hud-sync-dot');
         const syncTime = document.getElementById('dash-sync-time');
         const modePill = document.getElementById('dash-mode-pill');
         const covPill = document.getElementById('dash-coverage-pill');
@@ -1789,7 +1788,6 @@ async function initApp() {
           syncBadge.textContent = isDemoMode ? t('demoOverride') : t('liveSynced');
           syncBadge.classList.toggle('demo', isDemoMode);
         }
-        if (syncDot) syncDot.classList.toggle('demo', isDemoMode);
         if (syncTime) {
           const genAt = rawForecastData?.metadata?.generated_at;
           const f = formatForecastFreshness(genAt, activeLang);
@@ -1798,7 +1796,7 @@ async function initApp() {
         if (modePill) modePill.textContent = MODE_NAMES[activeProp] || activeProp;
         if (covPill) {
           const totalC = rawForecastData?.metadata?.total_cells || cells.length;
-          covPill.textContent = `${totalC} cells • ${rawGeojsonData.features.length.toLocaleString()} segs`;
+          covPill.textContent = `${totalC} cells, ${rawGeojsonData.features.length.toLocaleString()} segments`;
         }
 
         const severeTotal = criticalCells + highCells;
@@ -1838,7 +1836,7 @@ async function initApp() {
         topSlice.forEach((entry, idx) => {
           const meta = TIER_META[entry.tier] || { short: entry.tier, color: '#64748b' };
           const p = entry.feature.properties;
-          const gpStr = p.grid_point_id ? ` • ${p.grid_point_id}` : '';
+          const gpStr = p.grid_point_id ? `, ${p.grid_point_id}` : '';
 
           const card = document.createElement('div');
           card.className = 'rank-card';
