@@ -3,6 +3,8 @@ import { Map, NavigationControl, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { TRANSLATIONS, applyDocumentDirection, getStoredLang, setStoredLang } from './i18n.js';
 import { initOpsConsole, recordAuthorizedActivity } from './opsConsole.js';
+import { initLiquidPillNav, setPillLabel } from './liquidNav.js';
+import { initEditorialMotion, setRollButtonLabel } from './motion.js';
 import {
   computeHistoricalTierLabels,
   formatForecastFreshness,
@@ -16,6 +18,7 @@ import {
 setWorkerUrl(workerUrl);
 
 let activeLang = getStoredLang();
+let liquidNavCtrl = null;
 let dynamicHistLabels = { en: {}, ur: {} };
 function t(key) {
   return (TRANSLATIONS[activeLang] && TRANSLATIONS[activeLang][key]) || TRANSLATIONS.en[key] || key;
@@ -792,7 +795,7 @@ async function initApp() {
         }
         if (demoBtn) {
           demoBtn.classList.add('active');
-          demoBtn.textContent = t('exitDemo');
+          setPillLabel(demoBtn, t('exitDemo'));
         }
       }
 
@@ -822,6 +825,11 @@ async function initApp() {
         if (!parsed) return;
         if (timeEl) {
           timeEl.textContent = parsed.label;
+        }
+        const heroTimeEl = document.getElementById('hero-freshness-time');
+        if (heroTimeEl) {
+          heroTimeEl.textContent = parsed.label;
+          heroTimeEl.title = `Raw UTC timestamp: ${rawTimestamp}`;
         }
         if (staleBanner) {
           if (parsed.hoursOld > 36) {
@@ -1175,14 +1183,15 @@ async function initApp() {
               demoBadge.style.display = 'flex';
             }
             demoBtn.classList.add('active');
-            demoBtn.textContent = t('exitDemo');
+            setPillLabel(demoBtn, t('exitDemo'));
           } else {
             restoreRealForecast(geojsonData, rawForecastData);
             document.body.classList.remove('sim-active');
             if (demoBadge) demoBadge.style.display = 'none';
             demoBtn.classList.remove('active');
-            demoBtn.textContent = t('demoHot');
+            setPillLabel(demoBtn, t('demoHot'));
           }
+          if (liquidNavCtrl) liquidNavCtrl.sync(false);
 
           // Update map source
           const src = map.getSource('rail-source');
@@ -1965,7 +1974,7 @@ async function initApp() {
         applyDocumentDirection(activeLang);
 
         const langBtn = document.getElementById('lang-toggle-btn');
-        if (langBtn) langBtn.textContent = activeLang === 'ur' ? 'EN' : 'اردو';
+        if (langBtn) setPillLabel(langBtn, activeLang === 'ur' ? 'EN' : 'اردو');
 
         // Translate [data-i18n] elements
         document.querySelectorAll('[data-i18n]').forEach(el => {
@@ -1990,7 +1999,6 @@ async function initApp() {
         setTxt('label[for="corridor-jump"]', 'corridorQuickJump');
         setTxt('.section-subtitle', 'uncheckFilter');
         setTxt('#reset-3d-btn', 'reset3DView');
-        setTxt('.dash-eyebrow', 'dashEyebrow');
         setTxt('#risk-dashboard .dash-title', 'dashTitle');
         setTxt('#dashboard-sync-btn', 'syncNow');
         setTxt('#btn-top-5', 'top5');
@@ -1998,7 +2006,10 @@ async function initApp() {
         setTxt('#dash-cool-fallback-note', 'coolFallbackNote');
 
         const demoToggle = document.getElementById('demo-toggle-btn');
-        if (demoToggle) demoToggle.textContent = isDemoMode ? t('exitDemo') : t('demoHot');
+        if (demoToggle) setPillLabel(demoToggle, isDemoMode ? t('exitDemo') : t('demoHot'));
+        const heroSimBtn = document.getElementById('hero-enter-sim-btn');
+        if (heroSimBtn) setRollButtonLabel(heroSimBtn, isDemoMode ? t('exitDemo') : t('demoHot'));
+        if (liquidNavCtrl) liquidNavCtrl.sync(false);
 
         const opsLabel = document.getElementById('ops-btn-user-label');
         if (opsLabel) {
@@ -2042,6 +2053,54 @@ async function initApp() {
 
       applyLanguage(activeLang);
       initOpsConsole();
+      initEditorialMotion(document);
+
+      // Hero-First Entry View Flow: skip hero if arriving directly at map (?view=map or ?focus_cell=)
+      const heroEntry = document.getElementById('hero-entry-view');
+      const viewParam = urlParams.get('view');
+      const showMapWorkspace = () => {
+        if (heroEntry) heroEntry.classList.add('is-hidden');
+        requestAnimationFrame(() => {
+          map.resize();
+          if (!focusCellParam) fitNetworkBounds(networkBounds, 0);
+        });
+      };
+      if (focusCellParam || viewParam === 'map') {
+        if (heroEntry) heroEntry.classList.add('is-hidden');
+      }
+      document.getElementById('hero-enter-map-btn')?.addEventListener('click', showMapWorkspace);
+      document.getElementById('nav-map')?.addEventListener('click', (e) => {
+        if (heroEntry && !heroEntry.classList.contains('is-hidden')) {
+          e.preventDefault();
+          showMapWorkspace();
+        }
+      });
+      document.querySelector('.brand-mark')?.addEventListener('click', (e) => {
+        if (heroEntry && heroEntry.classList.contains('is-hidden')) {
+          e.preventDefault();
+          heroEntry.classList.remove('is-hidden');
+          heroEntry.scrollTop = 0;
+        }
+      });
+      document.getElementById('hero-enter-sim-btn')?.addEventListener('click', () => {
+        if (!isDemoMode) {
+          document.getElementById('demo-toggle-btn')?.click();
+        }
+        showMapWorkspace();
+      });
+      document.getElementById('footer-hero-btn')?.addEventListener('click', () => {
+        if (heroEntry) {
+          heroEntry.classList.remove('is-hidden');
+          heroEntry.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      });
+      document.getElementById('footer-map-btn')?.addEventListener('click', showMapWorkspace);
+      document.getElementById('footer-sim-btn')?.addEventListener('click', () => {
+        document.getElementById('demo-toggle-btn')?.click();
+      });
+      document.getElementById('footer-lang-btn')?.addEventListener('click', () => {
+        document.getElementById('lang-toggle-btn')?.click();
+      });
 
       // Fit full network bounds cleanly with sidebar/mobile padding on initial load
       if (focusCellParam && geojsonData && Array.isArray(geojsonData.features)) {
@@ -2071,4 +2130,5 @@ async function initApp() {
 }
 
 // Boot application
+liquidNavCtrl = initLiquidPillNav();
 initApp();

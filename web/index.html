@@ -1,337 +1,623 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Pakistan ThermoRail — Map Operations View</title>
-    <link rel="stylesheet" href="/src/style.css" />
-  </head>
-  <body class="map-page">
-    <!-- Institutional Top Navigation Bar -->
-    <header class="topbar">
-      <div class="topbar-left">
-        <a href="./" class="brand-mark">
-          <span class="brand-code">THERMORAIL</span>
-          <span class="brand-name" data-i18n="appTitle">Pakistan ThermoRail</span>
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pakistan ThermoRail — Map Operations View</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+
+<body class="map-page">
+  <!-- Unified Glass Topbar + Liquid Pill Navbar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="./" class="brand-mark" aria-label="Pakistan ThermoRail Home">
+        <svg class="brand-emblem" width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <line x1="8" y1="3.5" x2="8" y2="24.5" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" />
+          <line x1="20" y1="3.5" x2="20" y2="24.5" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" />
+          <line x1="4.5" y1="8.5" x2="23.5" y2="8.5" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" />
+          <line x1="4.5" y1="19.5" x2="23.5" y2="19.5" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" />
+          <path d="M4.5 14H10.5L12.5 11.2L15.5 16.8L17.5 14H23.5" stroke="#0284c7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span class="brand-wordmark">
+          <span class="brand-name" data-i18n="appTitle">ThermoRail</span>
+          <span class="brand-tag ltr-num" dir="ltr">PK</span>
+        </span>
+      </a>
+
+      <nav class="liquid-pill-nav" id="liquid-pill-nav" aria-label="Primary Navigation">
+        <span class="liquid-pill-indicator" aria-hidden="true"></span>
+        <a href="./" class="pill-item active" id="nav-map" aria-current="page" data-anim="pop">
+          <svg class="pill-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+            <line x1="9" y1="3" x2="9" y2="18"></line>
+            <line x1="15" y1="6" x2="15" y2="21"></line>
+          </svg>
+          <span class="pill-label" data-i18n="navMapView">Map View</span>
         </a>
-        <nav class="nav-tabs" aria-label="Primary Navigation">
-          <a href="./" class="nav-link active" id="nav-map" data-i18n="navMapView">Map View</a>
-          <a href="./dashboard.html" class="nav-link" id="nav-dashboard" data-i18n="riskDashboardBtn">Operations Dashboard</a>
-        </nav>
-      </div>
-      <div class="topbar-actions">
-        <button id="mobile-menu-btn" class="topbar-btn mobile-menu-btn" type="button" aria-expanded="false" aria-controls="topbar-controls">
-          <span aria-hidden="true">☰</span>
-          <span data-i18n="menuBtn">Menu</span>
+        <a href="./dashboard.html" class="pill-item" id="nav-dashboard" data-anim="wave">
+          <svg class="pill-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="9" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="5" rx="1"></rect>
+            <rect x="14" y="12" width="7" height="9" rx="1"></rect>
+            <rect x="3" y="16" width="7" height="5" rx="1"></rect>
+          </svg>
+          <span class="pill-label" data-i18n="riskDashboardBtn">Operations Dashboard</span>
+        </a>
+        <button id="demo-toggle-btn" class="pill-item demo-btn" type="button" data-anim="drop"
+          title="Run synthetic hot-spell simulation (not a forecast)">
+          <svg class="pill-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path>
+          </svg>
+          <span class="pill-label">Simulate heatwave</span>
         </button>
-        <div id="topbar-controls" class="topbar-right">
-          <button id="lang-toggle-btn" class="topbar-btn" type="button" title="Switch Language (English / Urdu RTL)" aria-label="Switch Language">اردو</button>
-          <button id="demo-toggle-btn" class="topbar-btn demo-btn" type="button" title="Run synthetic hot-spell simulation (not a forecast)">Simulate heatwave</button>
-          <button id="ops-console-toggle-btn" class="topbar-btn" type="button" aria-label="Open Governance and Operations Console">
-            <span id="ops-btn-user-label" data-default-label="Admin / Ops">Admin / Ops</span>
-          </button>
-        </div>
-      </div>
-    </header>
-
-    <!-- Persistent Simulation Strip (only visible while simulation mode is active) -->
-    <div id="demo-badge" class="sim-strip" style="display: none;" role="status" aria-live="polite">SIMULATION - not a forecast</div>
-
-    <!-- Slim Season / Freshness Strip -->
-    <div class="freshness-strip" role="region" aria-label="Forecast freshness and coverage">
-      <div class="freshness-items">
-        <span id="forecast-time-line" class="freshness-time">Loading forecast timestamp...</span>
-        <span class="freshness-sep" aria-hidden="true">|</span>
-        <span id="status-line" class="freshness-coverage">787 of 787 cells</span>
-        <span id="staleness-banner" class="freshness-stale" style="display: none;"></span>
-      </div>
-      <button id="about-method-btn" class="freshness-link-btn" type="button" data-i18n="aboutMethodBtn">About the method</button>
+        <button id="ops-console-toggle-btn" class="pill-item" type="button" data-anim="spin"
+          aria-label="Open Governance and Operations Console">
+          <svg class="pill-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          <span class="pill-label" id="ops-btn-user-label" data-default-label="Admin / Ops">Admin / Ops</span>
+        </button>
+        <button id="lang-toggle-btn" class="pill-item" type="button" data-anim="spin"
+          title="Switch Language (English / Urdu RTL)" aria-label="Switch Language">
+          <svg class="pill-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <path d="M12 3a14 14 0 0 1 0 18"></path>
+            <path d="M12 3a14 14 0 0 0 0 18"></path>
+          </svg>
+          <span class="pill-label">اردو</span>
+        </button>
+      </nav>
     </div>
+  </header>
 
-    <div id="map"></div>
+  <!-- Persistent Simulation Strip (only visible while simulation mode is active) -->
+  <div id="demo-badge" class="sim-strip" style="display: none;" role="status" aria-live="polite">SIMULATION - not a
+    forecast</div>
 
-    <!-- Screen-reader live region for lens/filter announcements -->
-    <div id="a11y-live-region" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
-
-    <!-- Loading Skeleton while 8 MB GeoJSON + forecast load -->
-    <div id="loading-skeleton" class="loading-overlay" role="status" aria-live="polite">
-      <div class="loading-card">
-        <div class="skeleton-bar skeleton-title"></div>
-        <div class="skeleton-bar skeleton-sub"></div>
-        <p class="loading-title" data-i18n="loadingTitle">Loading Pakistan rail network data…</p>
-        <p class="loading-sub" data-i18n="loadingSub">Fetching 10,216 track segments and 787-cell forecast snapshot.</p>
-      </div>
-    </div>
-
-    <!-- Data-fetch Error Banner -->
-    <div id="data-error-banner" class="data-error-overlay" role="alert" style="display: none;">
-      <div class="loading-card">
-        <p class="loading-title" data-i18n="errorLoadTitle">Unable to load forecast or rail network data.</p>
-        <p id="data-error-detail" class="loading-sub"></p>
-        <button id="data-retry-btn" class="ops-primary-btn" type="button" data-i18n="retryBtn" style="margin-top: 10px;">Retry</button>
-      </div>
-    </div>
-
-    <!-- Segment Detail Side Panel (Desktop) / Bottom Sheet (Mobile) -->
-    <aside id="segment-detail-panel" class="segment-panel" role="region" aria-labelledby="seg-panel-title" style="display: none;">
-      <div class="segment-panel-header">
-        <div>
-          <h2 id="seg-panel-title" class="segment-panel-title">—</h2>
-        </div>
-        <button id="seg-panel-close-btn" class="collapse-btn seg-close-btn" type="button" aria-label="Close segment details">✕</button>
-      </div>
-      <div id="seg-panel-badges" class="popup-badges"></div>
-      <div id="seg-panel-body" class="segment-panel-body"></div>
-      <div class="popup-disclaimer" id="seg-panel-disclaimer">
-        Advisory prototype. Statistical anomaly relative to 1991–2020 normal (not a track-failure threshold). T<sub>rail</sub> is a modeled estimate (formula not sourced), not an in-situ track thermometer.
-      </div>
-    </aside>
-
-    <!-- Floating Re-open Button (visible when sidebar is collapsed) -->
-    <button id="sidebar-expand-btn" class="sidebar-expand-btn" type="button" aria-label="Open map controls" style="display: none;">
-      <span aria-hidden="true">☰</span> <span data-i18n="controlsBtn">Controls</span>
-    </button>
-
-    <!-- 3D Zone Focus Active HUD Pill (Bottom-Center) -->
-    <div id="zone-focus-hud" class="zone-focus-hud" style="display: none;" role="region" aria-label="3D Zone Focus Controls">
-      <span class="zone-focus-indicator">3D ZONE</span>
-      <span id="zone-focus-label" class="zone-focus-label">Focused Rail Zone</span>
-      <button id="reset-3d-btn" class="reset-3d-btn" type="button">Reset 3D View</button>
-    </div>
-
-    <!-- Compact Technical Map Controls Sidebar -->
-    <aside id="sidebar" class="sidebar" aria-label="Map Controls">
-      <div class="sidebar-top-row">
-        <span class="section-title" data-i18n="opMetricMode">Map Lens</span>
-        <button id="sidebar-collapse-btn" class="collapse-btn" type="button" title="Collapse controls" aria-label="Collapse controls">✕</button>
-      </div>
-
-      <div id="all-clear-banner" class="alert-banner info" style="display: none;"></div>
-
-      <section class="panel-section">
-        <div class="toggle-group" role="group" aria-label="Primary Map Lens">
-          <button type="button" class="toggle-btn active" data-prop="forecast_tier" id="btn-forecast" title="7-day forecast daily mean compared against local 1991–2020 climate normal (sigma Z-score)">Forecast (7-Day)</button>
-          <button type="button" class="toggle-btn" data-prop="rail_stress_tier" id="btn-rail-temp" title="Experimental modeled rail-head steel temperature estimate (formula not sourced; not measured)">
-            <span id="btn-rail-temp-label">Rail Temp (T<sub>rail</sub>)</span>
-            <span class="lens-exp-tag" data-i18n="railTempExpTag">Experimental — formula not sourced</span>
-          </button>
-        </div>
-        <div class="toggle-group toggle-group-secondary" role="group" aria-label="Historical Exposure Lens">
-          <button type="button" class="toggle-btn" data-prop="tier_rank" id="btn-combined" title="Combined historical May–June heat-exposure rank across the national rail network (relative share bands)">Combined (Hist)</button>
-          <button type="button" class="toggle-btn" data-prop="tier_air" id="btn-air" title="P95 = 95th percentile (top 5% hottest days) of historical May–June daily air temperature">Air (P95)</button>
-          <button type="button" class="toggle-btn" data-prop="tier_soil" id="btn-soil" title="P95 = 95th percentile (top 5% hottest days) of historical May–June ground/soil temperature">Ground (P95)</button>
-        </div>
-      </section>
-
-      <section class="panel-section">
-        <label class="section-title" for="corridor-jump" data-i18n="corridorQuickJump">Corridor Quick-Jump</label>
-        <select id="corridor-jump" class="corridor-select" aria-label="Jump to railway corridor">
-          <option value="all">All Pakistan (Full Network)</option>
-          <option value="ml1_south">Karachi – Rohri (ML-1 South)</option>
-          <option value="ml1_central">Rohri – Multan (ML-1 Central)</option>
-          <option value="ml1_punjab">Multan – Lahore (ML-1 Punjab)</option>
-          <option value="ml1_north">Lahore – Peshawar (ML-1 North)</option>
-          <option value="quetta_sibi">Quetta – Sibi / Rohri</option>
-        </select>
-      </section>
-
-      <section class="panel-section">
-        <div class="section-header-inline">
-          <span class="section-title" id="tier-section-title">Relative Anomaly Bands</span>
-          <span class="section-subtitle" data-i18n="uncheckFilter">Uncheck to filter</span>
-        </div>
-        <div class="filter-list" id="tier-filter-list"></div>
-        <p id="map-seasonal-gate-note" class="ops-sub" style="margin-top: 6px; display: none;" data-i18n="seasonalGateNote">
-          Bands are only assigned when the forecast is also near the local May–June high range; off-season departures are not banded.
-        </p>
-      </section>
-
-      <div class="sidebar-footer-links">
-        <a href="./dashboard.html" class="sidebar-dash-link" data-i18n="viewFullSummaryLink">Full network summary on Operations Dashboard</a>
-      </div>
-    </aside>
-
-    <!-- About the Method Dialog -->
-    <div id="about-method-modal" class="ops-modal-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="about-method-heading">
-      <div class="ops-modal about-modal">
-        <header class="ops-modal-header">
-          <div>
-            <h2 id="about-method-heading" class="dash-title" data-i18n="aboutMethodTitle">About the method &amp; data provenance</h2>
-          </div>
-          <button id="about-method-close-btn" class="collapse-btn" type="button" aria-label="Close About dialog">✕</button>
-        </header>
-        <div class="about-modal-body">
-          <div class="engine-legend-box">
-            <div class="engine-heading-row">
-              <span class="engine-badge-sample badge-punjab">All-Pakistan 1991–2020 ERA5 (787/787 cells)</span>
+  <!-- Main Hero-First Entry View (dismissed when entering Map or arriving with ?view=map / ?focus_cell=) -->
+  <main id="hero-entry-view" class="hero-entry-view" aria-labelledby="hero-heading">
+    <div class="hero-entry-inner">
+      <section class="hero-section">
+        <div class="hero-top">
+          <div class="hero-copy">
+            <h1 class="hero-headline" id="hero-heading" data-i18n="heroHeadline">
+              Relative thermal exposure across Pakistan’s mapped railway network
+            </h1>
+            <p class="hero-lead" data-i18n="heroLead">
+              Pakistan-ThermoRail-Engine compares 7-day Open-Meteo daily-mean forecasts against local 1991–2020 ERA5 climate normals across 787 railway cells and 10,216 track segments, surfacing relative departures and provenance transparently while disclosing experimental rail-steel temperature math and elevation caveats.
+            </p>
+            <div class="hero-freshness-line" id="hero-freshness-line" aria-live="polite">
+              <span id="hero-freshness-time">Loading forecast timestamp...</span>
+              <span class="freshness-sep" aria-hidden="true">|</span>
+              <span id="hero-freshness-coverage">787 of 787 cells</span>
             </div>
-            <p class="engine-desc"><strong>Relative Forecast Anomaly (Default Lens):</strong> Daily mean <abbr title="Standard deviations (sigma) above or below the local 1991–2020 daily mean normal">Z-score (&sigma;)</abbr> vs. 1991–2020 WMO normal (&plusmn;7-day DOY window), gated by May–June daily mean <abbr title="95th percentile (top 5% hottest days)">P95</abbr> &minus; 3&deg;C across all 787 cells (0 fallback).</p>
-            <p class="engine-desc" style="margin-top: 6px;"><em>Bias disclosure: The forecast model ran ~0.9&deg;C cooler than ERA5 in central Punjab; inter-annual bias correction was rejected after degrading southern corridor points (&gt;0.3&deg;C), so forecast anomalies run uncorrected and may be slightly understated.</em></p>
-          </div>
-          <div class="engine-legend-box">
-            <div class="engine-heading-row">
-              <span class="engine-badge-sample badge-national">Modeled Rail Steel Temp (T<sub>rail</sub>) — Experimental</span>
+            <div class="hero-actions">
+              <button type="button" id="hero-enter-map-btn" class="hero-btn hero-btn-primary roll-btn" data-magnetic>
+                <span class="roll-mask">
+                  <span class="roll-text-primary" data-i18n="heroCtaMap">Open Map View</span>
+                  <span class="roll-text-clone" aria-hidden="true" data-i18n="heroCtaMap">Open Map View</span>
+                </span>
+              </button>
+              <a href="./dashboard.html" class="hero-btn hero-btn-secondary roll-btn" data-magnetic>
+                <span class="roll-mask">
+                  <span class="roll-text-primary" data-i18n="riskDashboardBtn">Operations Dashboard</span>
+                  <span class="roll-text-clone" aria-hidden="true" data-i18n="riskDashboardBtn">Operations Dashboard</span>
+                </span>
+              </a>
+              <button type="button" id="hero-enter-sim-btn" class="hero-btn hero-btn-ghost roll-btn" data-magnetic>
+                <span class="roll-mask">
+                  <span class="roll-text-primary" data-i18n="demoHot">Simulate heatwave</span>
+                  <span class="roll-text-clone" aria-hidden="true" data-i18n="demoHot">Simulate heatwave</span>
+                </span>
+              </button>
             </div>
-            <p class="engine-desc"><strong>Formula not sourced:</strong> Steady-state solar &amp; wind uplift over daily max air temp (capped at +22&deg;C). Parameters are not sourced from a cited railway standard; displayed on a continuous colour scale without named or numeric cut-off thresholds.</p>
-          </div>
-          <div class="notes">
-            <p><strong>Relative Anomaly Only:</strong> Z-scores denote statistical deviations relative to 1991–2020 normal, not deterministic track-failure thresholds. Advisory prototype.</p>
-            <p><strong>Modeled Estimate Only:</strong> T<sub>rail</sub> is a modeled steel-surface estimate and is not a substitute for in-situ trackside rail thermometers or local destressing records.</p>
-          </div>
-          <div class="credits">
-            <p>Basemap: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> / <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> / &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</p>
-            <p>Contains modified Copernicus Climate Change Service information 2026. Weather data: Open-Meteo.com (CC BY 4.0).</p>
           </div>
         </div>
-      </div>
-    </div>
 
-    <!-- Governance & Operations Console Modal -->
-    <div id="ops-console-modal" class="ops-modal-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-label="Governance and Operations Console">
-      <div class="ops-modal">
-        <header class="ops-modal-header">
-          <div>
-            <h2 class="dash-title" data-i18n="opsConsoleTitle">Governance &amp; Operations Console</h2>
+        <!-- Cohesive Split-Flap Plate Strip -->
+        <div class="split-flap-strip" aria-label="Dataset and Baseline Parameters">
+          <div class="flap-cell">
+            <span class="flap-label" data-i18n="flapBaselineLabel">Climate baseline</span>
+            <span class="flap-plates ltr-num" dir="ltr" data-flap-plates="ERA5|1991–2020">
+              <span class="flap-plate">ERA5</span><span class="flap-plate flap-plate-muted">1991–2020</span>
+            </span>
           </div>
-          <div class="ops-header-right">
-            <span id="ops-backend-status" class="ops-status-pill offline">Checking DB...</span>
-            <button id="ops-console-close-btn" class="collapse-btn" type="button" aria-label="Close Console">✕</button>
+          <div class="flap-cell">
+            <span class="flap-label" data-i18n="flapCellsLabel">Monitored grid coverage</span>
+            <span class="flap-plates ltr-num" dir="ltr" data-flap-plates="787|CELLS">
+              <span class="flap-plate">787</span><span class="flap-plate flap-plate-muted">CELLS</span>
+            </span>
           </div>
-        </header>
-        <nav class="ops-tabs" role="tablist">
-          <button type="button" class="ops-tab-btn active" data-tab="accounts" data-i18n="tabAccounts">Auth &amp; Accounts</button>
-          <button type="button" class="ops-tab-btn" data-tab="audit" data-i18n="tabAudit">Audit Log</button>
-          <button type="button" class="ops-tab-btn" data-tab="activity" data-i18n="tabActivity">Activity Log</button>
-          <button type="button" class="ops-tab-btn" data-tab="uptime" data-i18n="tabUptime">Probes &amp; Backups</button>
+          <div class="flap-cell">
+            <span class="flap-label" data-i18n="flapSegmentsLabel">Mapped track segments</span>
+            <span class="flap-plates ltr-num" dir="ltr" data-flap-plates="10,216|SEGMENTS">
+              <span class="flap-plate">10,216</span><span class="flap-plate flap-plate-muted">SEGMENTS</span>
+            </span>
+          </div>
+          <div class="flap-cell">
+            <span class="flap-label" data-i18n="flapHorizonLabel">Forecast window</span>
+            <span class="flap-plates ltr-num" dir="ltr" data-flap-plates="7|DAYS">
+              <span class="flap-plate">7</span><span class="flap-plate flap-plate-muted">DAYS</span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- What We Do / Why We Do It Scrollytelling Sequence -->
+      <section class="story-section" aria-label="Methodology and Purpose">
+        <div class="story-block" data-scroll-reveal>
+          <h2 class="story-heading" data-i18n="whatWeDoTitle">What we do</h2>
+          <p class="story-body" data-i18n="whatWeDoBody">
+            Every railway cell in Pakistan is matched to its nearest ERA5 climate grid point (1991–2020 daily-mean normals, zero national fallback cells). For each 7-day Open-Meteo forecast, we compute local standard-deviation departures (Z-scores) at the grid point’s elevation, apply a May–June high-range seasonal gate so cool-season departures are never overstated as summer anomalies, and pair the forecast with an experimental modeled rail-steel temperature estimate (formula not sourced; colour scale only, not thresholds).
+          </p>
+        </div>
+
+        <div class="story-block" data-scroll-reveal>
+          <h2 class="story-heading" data-i18n="whyWeDoItTitle">Why we do it</h2>
+          <p class="story-body" data-i18n="whyWeDoItBody">
+            Extreme heat affects rail corridors unevenly across Sindh, Balochistan, Punjab, and Khyber Pakhtunkhwa, yet public climate tools often obscure baseline periods or present relative statistics as danger alarms. This prototype keeps every figure traceable to its source grid point, period, and elevation, discloses known limitations upfront (uncorrected model bias, elevation differences on roughly 6% of cells, and zero confirmed buckling incidents in our Phase A2 audit), and keeps synthetic heatwave demonstrations clearly labeled as simulations.
+          </p>
+        </div>
+      </section>
+
+      <!-- Grounded Technical Specification Sections (Hairline Rows, No Card-Soup) -->
+      <section class="tech-spec-section" aria-label="Technical Architecture and Provenance">
+        <div class="tech-spec-row" data-scroll-reveal>
+          <h2 class="tech-spec-heading" data-i18n="techArchTitle">Pipeline &amp; Grid Architecture</h2>
+          <p class="tech-spec-body" data-i18n="techArchBody">
+            A decoupled Python pipeline maps 787 railway cells across Pakistan to 305 unique elevation-matched ERA5 grid points (selected from 820 ERA5 grid coordinates) using 1991–2020 daily-mean baselines, day-of-year Z-scores, and a May–June daily-mean P95 gate. Each run exports lightweight forecast.json snapshots paired at build time with a trimmed public GeoJSON (10,216 track segments totaling 7,852.7 km).
+          </p>
+        </div>
+
+        <div class="tech-spec-row" data-scroll-reveal>
+          <h2 class="tech-spec-heading" data-i18n="techProvTitle">Data Provenance, Limitations &amp; Simulation Mode</h2>
+          <p class="tech-spec-body" data-i18n="techProvBody">
+            Every segment reading reports its source, reference period, and modeled or measured status. All 787 cells use local ERA5 baselines (zero national fallback cells). Forecast temperatures are queried at the snapped grid point’s elevation, so absolute values can differ on roughly 6% of cells where track and grid elevations diverge. Model bias remains uncorrected (bias-correction branch unmerged), T_rail uses an experimental unsourced formula (colour scale only, not thresholds), and toggling Simulate heatwave displays a persistent SIMULATION - not a forecast banner.
+          </p>
+        </div>
+
+        <div class="tech-spec-row" data-scroll-reveal>
+          <h2 class="tech-spec-heading" data-i18n="techNavTitle">Navigation &amp; Views</h2>
+          <p class="tech-spec-body" data-i18n="techNavBody">
+            Start here on the Hero overview, open the interactive Map View (index.html) for corridor quick-jumps, 3D zone focus, and per-segment provenance panels, or inspect network-wide KPIs and sortable Top-10 tables on the Operations Dashboard (dashboard.html). Both views share the EN / UR (LTR / RTL) toggle and simulation state, while scheduled GitHub Actions (.github/workflows/refresh-forecast.yml), scripts/refresh_forecast.ps1, and the optional local SQLite backend (backend/server.py) handle forecast refresh and governance locally.
+          </p>
+        </div>
+      </section>
+
+      <!-- Clean Technical Footer -->
+      <footer class="site-footer" aria-label="Site Footer">
+        <div class="footer-col">
+          <div class="footer-brand">
+            <svg class="brand-emblem" width="24" height="24" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+              <line x1="8" y1="3.5" x2="8" y2="24.5" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" />
+              <line x1="20" y1="3.5" x2="20" y2="24.5" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" />
+              <line x1="4.5" y1="8.5" x2="23.5" y2="8.5" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" />
+              <line x1="4.5" y1="19.5" x2="23.5" y2="19.5" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" />
+              <path d="M4.5 14H10.5L12.5 11.2L15.5 16.8L17.5 14H23.5" stroke="#0284c7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span class="brand-wordmark">
+              <span class="brand-name" data-i18n="appTitle">ThermoRail</span>
+              <span class="brand-tag ltr-num" dir="ltr">PK</span>
+            </span>
+          </div>
+          <p class="footer-scope" data-i18n="footerScope">
+            Railway thermal departure and forecast exploration prototype for Pakistan; relative anomaly tiers and experimental T_rail scale only.
+          </p>
+        </div>
+
+        <nav class="footer-col footer-links" aria-label="Footer Navigation">
+          <button type="button" class="footer-link" id="footer-hero-btn" data-i18n="footerHero">Hero</button>
+          <button type="button" class="footer-link" id="footer-map-btn" data-i18n="navMapView">Map View</button>
+          <a href="./dashboard.html" class="footer-link" data-i18n="riskDashboardBtn">Operations Dashboard</a>
+          <button type="button" class="footer-link" id="footer-sim-btn" data-i18n="demoHot">Simulate heatwave</button>
+          <button type="button" class="footer-link" id="footer-lang-btn">اردو / EN</button>
         </nav>
-        <section class="ops-tab-pane" data-pane="accounts" style="display: flex;">
-          <div class="ops-policy-banner" data-i18n="noPublicSignup">Admin-only provisioning. Public self-registration is disabled.</div>
-          <div id="ops-offline-notice" class="ops-alert" style="display: none;" data-i18n="opsLocalOnly">Operations console is only available when the local backend is running.</div>
-          <div id="ops-auth-feedback" class="ops-alert" style="display: none;"></div>
-          <div id="ops-bootstrap-box" class="ops-card" style="display: none;">
-            <h3 class="ops-card-title">First-Time Administrator Setup</h3>
-            <p class="ops-sub">Initialize the sole Administrator account in SQLite. Once created, this setup screen locks permanently.</p>
-            <form id="ops-bootstrap-form" class="ops-form-grid">
-              <input id="ops-boot-user" class="ops-input" type="text" value="admin" placeholder="Admin username" required minlength="3" />
-              <input id="ops-boot-name" class="ops-input" type="text" value="System Administrator" placeholder="Display name" required />
-              <input id="ops-boot-pass" class="ops-input" type="password" placeholder="Admin password (min 8 chars)" required minlength="8" />
-              <button type="submit" class="ops-primary-btn">Initialize Admin Account</button>
-            </form>
-          </div>
-          <div id="ops-login-box" class="ops-card" style="display: none;">
-            <h3 class="ops-card-title">Authorized Sign In</h3>
-            <p class="ops-sub">Sign in with an Administrator or Admin-provisioned account. No public sign-up is permitted.</p>
-            <form id="ops-login-form" class="ops-form-grid">
-              <input id="ops-login-user" class="ops-input" type="text" placeholder="Username" required />
-              <input id="ops-login-pass" class="ops-input" type="password" placeholder="Password" required />
-              <button type="submit" class="ops-primary-btn">Sign In</button>
-            </form>
-          </div>
-          <div id="ops-session-box" class="ops-session-bar" style="display: none;">
-            <div>
-              <span class="sync-status-badge">AUTHENTICATED SESSION</span>
-              <div id="ops-signed-in-who" class="ops-session-user">—</div>
-            </div>
-            <button id="ops-logout-btn" type="button" class="ops-mini-btn">Sign Out</button>
-          </div>
-          <div id="ops-provision-box" class="ops-card" style="display: none;">
-            <h3 class="ops-card-title">Provision Authorized User (Admin Only)</h3>
-            <div id="ops-provision-feedback" class="ops-alert" style="display: none;"></div>
-            <form id="ops-provision-form" class="ops-form-grid">
-              <input id="ops-new-user" class="ops-input" type="text" placeholder="Username (e.g. ml1_ops)" required minlength="3" />
-              <input id="ops-new-name" class="ops-input" type="text" placeholder="Full Name / Desk" required />
-              <select id="ops-new-role" class="ops-input">
-                <option value="operator">Operator</option>
-                <option value="viewer">Viewer</option>
-                <option value="admin">Admin</option>
-              </select>
-              <input id="ops-new-pass" class="ops-input" type="password" placeholder="Initial Passkey (min 8)" required minlength="8" />
-              <button type="submit" class="ops-primary-btn">Create Account</button>
-            </form>
-            <div class="ops-table-wrap">
-              <table class="ops-table">
-                <thead><tr><th>Account</th><th>Role</th><th>Status</th><th>Provisioned By</th><th>Action</th></tr></thead>
-                <tbody id="ops-users-tbody"></tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-        <section class="ops-tab-pane" data-pane="audit" style="display: none;">
-          <div class="ops-filter-bar">
-            <select id="ops-audit-action-filter" class="ops-input">
-              <option value="">All Security Events</option>
-              <option value="ADMIN_BOOTSTRAP">ADMIN_BOOTSTRAP</option>
-              <option value="LOGIN_SUCCESS">LOGIN_SUCCESS</option>
-              <option value="LOGIN_FAILED">LOGIN_FAILED</option>
-              <option value="USER_PROVISIONED">USER_PROVISIONED</option>
-              <option value="USER_STATUS_CHANGED">USER_STATUS_CHANGED</option>
-              <option value="BACKUP_CREATED">BACKUP_CREATED</option>
-              <option value="BACKUP_VERIFIED">BACKUP_VERIFIED</option>
-              <option value="BACKUP_RESTORED">BACKUP_RESTORED</option>
-            </select>
-            <input id="ops-audit-actor-filter" class="ops-input" type="text" placeholder="Filter by actor..." />
-            <button id="ops-audit-refresh-btn" type="button" class="ops-primary-btn">Filter / Refresh</button>
-          </div>
-          <div id="ops-audit-gate" class="ops-alert" style="display: none;">Admin authentication required to inspect the Security Audit Log.</div>
-          <div class="ops-table-wrap">
-            <table class="ops-table">
-              <thead><tr><th>UTC Time</th><th>Actor</th><th>Event</th><th>Target</th><th>Details</th></tr></thead>
-              <tbody id="ops-audit-tbody"></tbody>
-            </table>
-          </div>
-        </section>
-        <section class="ops-tab-pane" data-pane="activity" style="display: none;">
-          <div class="ops-filter-bar">
-            <select id="ops-activity-action-filter" class="ops-input">
-              <option value="">All Operational Actions</option>
-              <option value="FORECAST_SYNC">FORECAST_SYNC</option>
-              <option value="DEMO_HOT_TOGGLE">DEMO_HOT_TOGGLE</option>
-              <option value="FOCUS_3D_ZONE">FOCUS_3D_ZONE</option>
-              <option value="MODE_SWITCH">MODE_SWITCH</option>
-              <option value="UPTIME_CHECK">UPTIME_CHECK</option>
-              <option value="BACKUP_EXPORT">BACKUP_EXPORT</option>
-            </select>
-            <input id="ops-activity-actor-filter" class="ops-input" type="text" placeholder="Filter by user..." />
-            <button id="ops-activity-refresh-btn" type="button" class="ops-primary-btn">Filter / Refresh</button>
-          </div>
-          <div id="ops-activity-gate" class="ops-alert" style="display: none;">Sign in as an authorized user to view operational activity logs.</div>
-          <div class="ops-table-wrap">
-            <table class="ops-table">
-              <thead><tr><th>UTC Time</th><th>User</th><th>Action</th><th>Target / Corridor</th><th>Details</th></tr></thead>
-              <tbody id="ops-activity-tbody"></tbody>
-            </table>
-          </div>
-        </section>
-        <section class="ops-tab-pane" data-pane="uptime" style="display: none;">
-          <div class="dash-kpi-strip" style="grid-template-columns: repeat(3, 1fr);">
-            <div class="dash-kpi-card kpi-peak"><span class="kpi-label">Probe Pass Rate</span><span class="kpi-value" id="ops-uptime-pct">—</span><span class="kpi-sub">Local session only (not SLA)</span></div>
-            <div class="dash-kpi-card"><span class="kpi-label">Avg Latency</span><span class="kpi-value" id="ops-avg-latency">—</span><span class="kpi-sub">DB + Feeds + API</span></div>
-            <div class="dash-kpi-card"><span class="kpi-label">Total Probes</span><span class="kpi-value" id="ops-total-checks">0</span><span class="kpi-sub">Logged in SQLite</span></div>
-          </div>
-          <div class="ops-filter-bar">
-            <button id="ops-run-uptime-btn" type="button" class="ops-primary-btn">Run Health Check</button>
-            <button id="ops-create-backup-btn" type="button" class="ops-primary-btn">Create Backup Snapshot (Admin)</button>
-          </div>
-          <div id="ops-backup-feedback" class="ops-alert" style="display: none;"></div>
-          <h3 class="ops-card-title">Endpoint &amp; Feed Reachability</h3>
-          <div class="ops-table-wrap">
-            <table class="ops-table">
-              <thead><tr><th>Target</th><th>Pass Rate</th><th>Avg Latency</th><th>Last Checked</th></tr></thead>
-              <tbody id="ops-uptime-targets-tbody"></tbody>
-            </table>
-          </div>
-          <h3 class="ops-card-title">Backup Snapshots (SHA-256 Verified)</h3>
-          <div class="ops-table-wrap">
-            <table class="ops-table">
-              <thead><tr><th>Snapshot File</th><th>Size</th><th>SHA-256</th><th>Verified</th><th>Actions</th></tr></thead>
-              <tbody id="ops-backups-tbody"></tbody>
-            </table>
-          </div>
-        </section>
+
+        <div class="footer-col footer-meta">
+          <span class="ltr-num" dir="ltr">ERA5 1991–2020 baseline</span>
+          <span class="ltr-num" dir="ltr">787 cells / 10,216 segments</span>
+          <span data-i18n="footerSimNote">SIMULATION - not a forecast when active</span>
+        </div>
+      </footer>
+    </div>
+  </main>
+
+  <!-- Slim Season / Freshness Strip -->
+  <div class="freshness-strip" role="region" aria-label="Forecast freshness and coverage">
+    <div class="freshness-items">
+      <span id="forecast-time-line" class="freshness-time">Loading forecast timestamp...</span>
+      <span class="freshness-sep" aria-hidden="true">|</span>
+      <span id="status-line" class="freshness-coverage">787 of 787 cells</span>
+      <span id="staleness-banner" class="freshness-stale" style="display: none;"></span>
+    </div>
+    <button id="about-method-btn" class="freshness-link-btn" type="button" data-i18n="aboutMethodBtn">About the
+      method</button>
+  </div>
+
+  <div id="map"></div>
+
+  <!-- Screen-reader live region for lens/filter announcements -->
+  <div id="a11y-live-region" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Loading Skeleton while 8 MB GeoJSON + forecast load -->
+  <div id="loading-skeleton" class="loading-overlay" role="status" aria-live="polite">
+    <div class="loading-card">
+      <div class="skeleton-bar skeleton-title"></div>
+      <div class="skeleton-bar skeleton-sub"></div>
+      <p class="loading-title" data-i18n="loadingTitle">Loading Pakistan rail network data…</p>
+      <p class="loading-sub" data-i18n="loadingSub">Fetching 10,216 track segments and 787-cell forecast snapshot.</p>
+    </div>
+  </div>
+
+  <!-- Data-fetch Error Banner -->
+  <div id="data-error-banner" class="data-error-overlay" role="alert" style="display: none;">
+    <div class="loading-card">
+      <p class="loading-title" data-i18n="errorLoadTitle">Unable to load forecast or rail network data.</p>
+      <p id="data-error-detail" class="loading-sub"></p>
+      <button id="data-retry-btn" class="ops-primary-btn" type="button" data-i18n="retryBtn"
+        style="margin-top: 10px;">Retry</button>
+    </div>
+  </div>
+
+  <!-- Segment Detail Side Panel (Desktop) / Bottom Sheet (Mobile) -->
+  <aside id="segment-detail-panel" class="segment-panel" role="region" aria-labelledby="seg-panel-title"
+    style="display: none;">
+    <div class="segment-panel-header">
+      <div>
+        <h2 id="seg-panel-title" class="segment-panel-title">—</h2>
       </div>
+      <button id="seg-panel-close-btn" class="collapse-btn seg-close-btn" type="button"
+        aria-label="Close segment details">✕</button>
+    </div>
+    <div id="seg-panel-badges" class="popup-badges"></div>
+    <div id="seg-panel-body" class="segment-panel-body"></div>
+    <div class="popup-disclaimer" id="seg-panel-disclaimer">
+      Advisory prototype. Statistical anomaly relative to 1991–2020 normal (not a track-failure threshold).
+      T<sub>rail</sub> is a modeled estimate (formula not sourced), not an in-situ track thermometer.
+    </div>
+  </aside>
+
+  <!-- Floating Re-open Button (visible when sidebar is collapsed) -->
+  <button id="sidebar-expand-btn" class="sidebar-expand-btn" type="button" aria-label="Open map controls"
+    style="display: none;">
+    <span aria-hidden="true">☰</span> <span data-i18n="controlsBtn">Controls</span>
+  </button>
+
+  <!-- 3D Zone Focus Active HUD Pill (Bottom-Center) -->
+  <div id="zone-focus-hud" class="zone-focus-hud" style="display: none;" role="region"
+    aria-label="3D Zone Focus Controls">
+    <span class="zone-focus-indicator">3D ZONE</span>
+    <span id="zone-focus-label" class="zone-focus-label">Focused Rail Zone</span>
+    <button id="reset-3d-btn" class="reset-3d-btn" type="button">Reset 3D View</button>
+  </div>
+
+  <!-- Compact Technical Map Controls Sidebar -->
+  <aside id="sidebar" class="sidebar" aria-label="Map Controls">
+    <div class="sidebar-top-row">
+      <span class="section-title" data-i18n="opMetricMode">Map Lens</span>
+      <button id="sidebar-collapse-btn" class="collapse-btn" type="button" title="Collapse controls"
+        aria-label="Collapse controls">✕</button>
     </div>
 
-    <script type="module" src="/src/main.js"></script>
-  </body>
+    <div id="all-clear-banner" class="alert-banner info" style="display: none;"></div>
+
+    <section class="panel-section">
+      <div class="toggle-group" role="group" aria-label="Primary Map Lens">
+        <button type="button" class="toggle-btn active" data-prop="forecast_tier" id="btn-forecast"
+          title="7-day forecast daily mean compared against local 1991–2020 climate normal (sigma Z-score)">Forecast
+          (7-Day)</button>
+        <button type="button" class="toggle-btn" data-prop="rail_stress_tier" id="btn-rail-temp"
+          title="Experimental modeled rail-head steel temperature estimate (formula not sourced; not measured)">
+          <span id="btn-rail-temp-label">Rail Temp (T<sub>rail</sub>)</span>
+          <span class="lens-exp-tag" data-i18n="railTempExpTag">Experimental — formula not sourced</span>
+        </button>
+      </div>
+      <div class="toggle-group toggle-group-secondary" role="group" aria-label="Historical Exposure Lens">
+        <button type="button" class="toggle-btn" data-prop="tier_rank" id="btn-combined"
+          title="Combined historical May–June heat-exposure rank across the national rail network (relative share bands)">Combined
+          (Hist)</button>
+        <button type="button" class="toggle-btn" data-prop="tier_air" id="btn-air"
+          title="P95 = 95th percentile (top 5% hottest days) of historical May–June daily air temperature">Air
+          (P95)</button>
+        <button type="button" class="toggle-btn" data-prop="tier_soil" id="btn-soil"
+          title="P95 = 95th percentile (top 5% hottest days) of historical May–June ground/soil temperature">Ground
+          (P95)</button>
+      </div>
+    </section>
+
+    <section class="panel-section">
+      <label class="section-title" for="corridor-jump" data-i18n="corridorQuickJump">Corridor Quick-Jump</label>
+      <select id="corridor-jump" class="corridor-select" aria-label="Jump to railway corridor">
+        <option value="all">All Pakistan (Full Network)</option>
+        <option value="ml1_south">Karachi – Rohri (ML-1 South)</option>
+        <option value="ml1_central">Rohri – Multan (ML-1 Central)</option>
+        <option value="ml1_punjab">Multan – Lahore (ML-1 Punjab)</option>
+        <option value="ml1_north">Lahore – Peshawar (ML-1 North)</option>
+        <option value="quetta_sibi">Quetta – Sibi / Rohri</option>
+      </select>
+    </section>
+
+    <section class="panel-section">
+      <div class="section-header-inline">
+        <span class="section-title" id="tier-section-title">Relative Anomaly Bands</span>
+        <span class="section-subtitle" data-i18n="uncheckFilter">Uncheck to filter</span>
+      </div>
+      <div class="filter-list" id="tier-filter-list"></div>
+      <p id="map-seasonal-gate-note" class="ops-sub" style="margin-top: 6px; display: none;"
+        data-i18n="seasonalGateNote">
+        Bands are only assigned when the forecast is also near the local May–June high range; off-season departures are
+        not banded.
+      </p>
+    </section>
+
+    <div class="sidebar-footer-links">
+      <a href="./dashboard.html" class="sidebar-dash-link" data-i18n="viewFullSummaryLink">Full network summary on
+        Operations Dashboard</a>
+    </div>
+  </aside>
+
+  <!-- About the Method Dialog -->
+  <div id="about-method-modal" class="ops-modal-backdrop" style="display: none;" role="dialog" aria-modal="true"
+    aria-labelledby="about-method-heading">
+    <div class="ops-modal about-modal">
+      <header class="ops-modal-header">
+        <div>
+          <h2 id="about-method-heading" class="dash-title" data-i18n="aboutMethodTitle">About the method &amp; data
+            provenance</h2>
+        </div>
+        <button id="about-method-close-btn" class="collapse-btn" type="button"
+          aria-label="Close About dialog">✕</button>
+      </header>
+      <div class="about-modal-body">
+        <div class="engine-legend-box">
+          <div class="engine-heading-row">
+            <span class="engine-badge-sample badge-punjab">All-Pakistan 1991–2020 ERA5 (787/787 cells)</span>
+          </div>
+          <p class="engine-desc"><strong>Relative Forecast Anomaly (Default Lens):</strong> Daily mean <abbr
+              title="Standard deviations (sigma) above or below the local 1991–2020 daily mean normal">Z-score
+              (&sigma;)</abbr> vs. 1991–2020 WMO normal (&plusmn;7-day DOY window), gated by May–June daily mean <abbr
+              title="95th percentile (top 5% hottest days)">P95</abbr> &minus; 3&deg;C across all 787 cells (0
+            fallback).</p>
+          <p class="engine-desc" style="margin-top: 6px;"><em>Bias disclosure: The forecast model ran ~0.9&deg;C cooler
+              than ERA5 in central Punjab; inter-annual bias correction was rejected after degrading southern corridor
+              points (&gt;0.3&deg;C), so forecast anomalies run uncorrected and may be slightly understated.</em></p>
+        </div>
+        <div class="engine-legend-box">
+          <div class="engine-heading-row">
+            <span class="engine-badge-sample badge-national">Modeled Rail Steel Temp (T<sub>rail</sub>) —
+              Experimental</span>
+          </div>
+          <p class="engine-desc"><strong>Formula not sourced:</strong> Steady-state solar &amp; wind uplift over daily
+            max air temp (capped at +22&deg;C). Parameters are not sourced from a cited railway standard; displayed on a
+            continuous colour scale without named or numeric cut-off thresholds.</p>
+        </div>
+        <div class="notes">
+          <p><strong>Relative Anomaly Only:</strong> Z-scores denote statistical deviations relative to 1991–2020
+            normal, not deterministic track-failure thresholds. Advisory prototype.</p>
+          <p><strong>Modeled Estimate Only:</strong> T<sub>rail</sub> is a modeled steel-surface estimate and is not a
+            substitute for in-situ trackside rail thermometers or local destressing records.</p>
+        </div>
+        <div class="credits">
+          <p>Basemap: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> / <a
+              href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> / &copy; <a
+              href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
+            contributors.</p>
+          <p>Contains modified Copernicus Climate Change Service information 2026. Weather data: Open-Meteo.com (CC BY
+            4.0).</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Governance & Operations Console Modal -->
+  <div id="ops-console-modal" class="ops-modal-backdrop" style="display: none;" role="dialog" aria-modal="true"
+    aria-label="Governance and Operations Console">
+    <div class="ops-modal">
+      <header class="ops-modal-header">
+        <div>
+          <h2 class="dash-title" data-i18n="opsConsoleTitle">Governance &amp; Operations Console</h2>
+        </div>
+        <div class="ops-header-right">
+          <span id="ops-backend-status" class="ops-status-pill offline">Checking DB...</span>
+          <button id="ops-console-close-btn" class="collapse-btn" type="button" aria-label="Close Console">✕</button>
+        </div>
+      </header>
+      <nav class="ops-tabs" role="tablist">
+        <button type="button" class="ops-tab-btn active" data-tab="accounts" data-i18n="tabAccounts">Auth &amp;
+          Accounts</button>
+        <button type="button" class="ops-tab-btn" data-tab="audit" data-i18n="tabAudit">Audit Log</button>
+        <button type="button" class="ops-tab-btn" data-tab="activity" data-i18n="tabActivity">Activity Log</button>
+        <button type="button" class="ops-tab-btn" data-tab="uptime" data-i18n="tabUptime">Probes &amp; Backups</button>
+      </nav>
+      <section class="ops-tab-pane" data-pane="accounts" style="display: flex;">
+        <div class="ops-policy-banner" data-i18n="noPublicSignup">Admin-only provisioning. Public self-registration is
+          disabled.</div>
+        <div id="ops-offline-notice" class="ops-alert" style="display: none;" data-i18n="opsLocalOnly">Operations
+          console is only available when the local backend is running.</div>
+        <div id="ops-auth-feedback" class="ops-alert" style="display: none;"></div>
+        <div id="ops-bootstrap-box" class="ops-card" style="display: none;">
+          <h3 class="ops-card-title">First-Time Administrator Setup</h3>
+          <p class="ops-sub">Initialize the sole Administrator account in SQLite. Once created, this setup screen locks
+            permanently.</p>
+          <form id="ops-bootstrap-form" class="ops-form-grid">
+            <input id="ops-boot-user" class="ops-input" type="text" value="admin" placeholder="Admin username" required
+              minlength="3" />
+            <input id="ops-boot-name" class="ops-input" type="text" value="System Administrator"
+              placeholder="Display name" required />
+            <input id="ops-boot-pass" class="ops-input" type="password" placeholder="Admin password (min 8 chars)"
+              required minlength="8" />
+            <button type="submit" class="ops-primary-btn">Initialize Admin Account</button>
+          </form>
+        </div>
+        <div id="ops-login-box" class="ops-card" style="display: none;">
+          <h3 class="ops-card-title">Authorized Sign In</h3>
+          <p class="ops-sub">Sign in with an Administrator or Admin-provisioned account. No public sign-up is permitted.
+          </p>
+          <form id="ops-login-form" class="ops-form-grid">
+            <input id="ops-login-user" class="ops-input" type="text" placeholder="Username" required />
+            <input id="ops-login-pass" class="ops-input" type="password" placeholder="Password" required />
+            <button type="submit" class="ops-primary-btn">Sign In</button>
+          </form>
+        </div>
+        <div id="ops-session-box" class="ops-session-bar" style="display: none;">
+          <div>
+            <span class="sync-status-badge">AUTHENTICATED SESSION</span>
+            <div id="ops-signed-in-who" class="ops-session-user">—</div>
+          </div>
+          <button id="ops-logout-btn" type="button" class="ops-mini-btn">Sign Out</button>
+        </div>
+        <div id="ops-provision-box" class="ops-card" style="display: none;">
+          <h3 class="ops-card-title">Provision Authorized User (Admin Only)</h3>
+          <div id="ops-provision-feedback" class="ops-alert" style="display: none;"></div>
+          <form id="ops-provision-form" class="ops-form-grid">
+            <input id="ops-new-user" class="ops-input" type="text" placeholder="Username (e.g. ml1_ops)" required
+              minlength="3" />
+            <input id="ops-new-name" class="ops-input" type="text" placeholder="Full Name / Desk" required />
+            <select id="ops-new-role" class="ops-input">
+              <option value="operator">Operator</option>
+              <option value="viewer">Viewer</option>
+              <option value="admin">Admin</option>
+            </select>
+            <input id="ops-new-pass" class="ops-input" type="password" placeholder="Initial Passkey (min 8)" required
+              minlength="8" />
+            <button type="submit" class="ops-primary-btn">Create Account</button>
+          </form>
+          <div class="ops-table-wrap">
+            <table class="ops-table">
+              <thead>
+                <tr>
+                  <th>Account</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Provisioned By</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="ops-users-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <section class="ops-tab-pane" data-pane="audit" style="display: none;">
+        <div class="ops-filter-bar">
+          <select id="ops-audit-action-filter" class="ops-input">
+            <option value="">All Security Events</option>
+            <option value="ADMIN_BOOTSTRAP">ADMIN_BOOTSTRAP</option>
+            <option value="LOGIN_SUCCESS">LOGIN_SUCCESS</option>
+            <option value="LOGIN_FAILED">LOGIN_FAILED</option>
+            <option value="USER_PROVISIONED">USER_PROVISIONED</option>
+            <option value="USER_STATUS_CHANGED">USER_STATUS_CHANGED</option>
+            <option value="BACKUP_CREATED">BACKUP_CREATED</option>
+            <option value="BACKUP_VERIFIED">BACKUP_VERIFIED</option>
+            <option value="BACKUP_RESTORED">BACKUP_RESTORED</option>
+          </select>
+          <input id="ops-audit-actor-filter" class="ops-input" type="text" placeholder="Filter by actor..." />
+          <button id="ops-audit-refresh-btn" type="button" class="ops-primary-btn">Filter / Refresh</button>
+        </div>
+        <div id="ops-audit-gate" class="ops-alert" style="display: none;">Admin authentication required to inspect the
+          Security Audit Log.</div>
+        <div class="ops-table-wrap">
+          <table class="ops-table">
+            <thead>
+              <tr>
+                <th>UTC Time</th>
+                <th>Actor</th>
+                <th>Event</th>
+                <th>Target</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="ops-audit-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="ops-tab-pane" data-pane="activity" style="display: none;">
+        <div class="ops-filter-bar">
+          <select id="ops-activity-action-filter" class="ops-input">
+            <option value="">All Operational Actions</option>
+            <option value="FORECAST_SYNC">FORECAST_SYNC</option>
+            <option value="DEMO_HOT_TOGGLE">DEMO_HOT_TOGGLE</option>
+            <option value="FOCUS_3D_ZONE">FOCUS_3D_ZONE</option>
+            <option value="MODE_SWITCH">MODE_SWITCH</option>
+            <option value="UPTIME_CHECK">UPTIME_CHECK</option>
+            <option value="BACKUP_EXPORT">BACKUP_EXPORT</option>
+          </select>
+          <input id="ops-activity-actor-filter" class="ops-input" type="text" placeholder="Filter by user..." />
+          <button id="ops-activity-refresh-btn" type="button" class="ops-primary-btn">Filter / Refresh</button>
+        </div>
+        <div id="ops-activity-gate" class="ops-alert" style="display: none;">Sign in as an authorized user to view
+          operational activity logs.</div>
+        <div class="ops-table-wrap">
+          <table class="ops-table">
+            <thead>
+              <tr>
+                <th>UTC Time</th>
+                <th>User</th>
+                <th>Action</th>
+                <th>Target / Corridor</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="ops-activity-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="ops-tab-pane" data-pane="uptime" style="display: none;">
+        <div class="dash-kpi-strip" style="grid-template-columns: repeat(3, 1fr);">
+          <div class="dash-kpi-card kpi-peak"><span class="kpi-label">Probe Pass Rate</span><span class="kpi-value"
+              id="ops-uptime-pct">—</span><span class="kpi-sub">Local session only (not SLA)</span></div>
+          <div class="dash-kpi-card"><span class="kpi-label">Avg Latency</span><span class="kpi-value"
+              id="ops-avg-latency">—</span><span class="kpi-sub">DB + Feeds + API</span></div>
+          <div class="dash-kpi-card"><span class="kpi-label">Total Probes</span><span class="kpi-value"
+              id="ops-total-checks">0</span><span class="kpi-sub">Logged in SQLite</span></div>
+        </div>
+        <div class="ops-filter-bar">
+          <button id="ops-run-uptime-btn" type="button" class="ops-primary-btn">Run Health Check</button>
+          <button id="ops-create-backup-btn" type="button" class="ops-primary-btn">Create Backup Snapshot
+            (Admin)</button>
+        </div>
+        <div id="ops-backup-feedback" class="ops-alert" style="display: none;"></div>
+        <h3 class="ops-card-title">Endpoint &amp; Feed Reachability</h3>
+        <div class="ops-table-wrap">
+          <table class="ops-table">
+            <thead>
+              <tr>
+                <th>Target</th>
+                <th>Pass Rate</th>
+                <th>Avg Latency</th>
+                <th>Last Checked</th>
+              </tr>
+            </thead>
+            <tbody id="ops-uptime-targets-tbody"></tbody>
+          </table>
+        </div>
+        <h3 class="ops-card-title">Backup Snapshots (SHA-256 Verified)</h3>
+        <div class="ops-table-wrap">
+          <table class="ops-table">
+            <thead>
+              <tr>
+                <th>Snapshot File</th>
+                <th>Size</th>
+                <th>SHA-256</th>
+                <th>Verified</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="ops-backups-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+
 </html>

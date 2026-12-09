@@ -5,6 +5,8 @@
 
 import { TRANSLATIONS, applyDocumentDirection, getStoredLang, setStoredLang } from './i18n.js';
 import { initOpsConsole, isLocalBackendPossible, recordAuthorizedActivity } from './opsConsole.js';
+import { initLiquidPillNav, setPillLabel } from './liquidNav.js';
+import { initEditorialMotion, setRollButtonLabel } from './motion.js';
 import {
   FORECAST_TIERS,
   HISTORICAL_TIERS,
@@ -26,6 +28,7 @@ import {
 let activeProp = getStoredMode();
 let isDemoMode = getStoredDemo();
 let activeLang = getStoredLang();
+let liquidNavCtrl = null;
 let rankLimit = 5;
 let sortKey = 'default';
 let sortDir = 'desc';
@@ -387,13 +390,16 @@ function applyLanguage(lang) {
   setStoredLang(activeLang);
   applyDocumentDirection(activeLang);
   const langBtn = document.getElementById('lang-toggle-btn');
-  if (langBtn) langBtn.textContent = activeLang === 'ur' ? 'EN' : 'اردو';
+  if (langBtn) setPillLabel(langBtn, activeLang === 'ur' ? 'EN' : 'اردو');
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n');
     if (key) el.textContent = t(key);
   });
   const demoBtn = document.getElementById('demo-toggle-btn');
-  if (demoBtn) demoBtn.textContent = isDemoMode ? t('exitDemo') : t('demoHot');
+  if (demoBtn) setPillLabel(demoBtn, isDemoMode ? t('exitDemo') : t('demoHot'));
+  const heroSimBtn = document.getElementById('hero-sim-btn');
+  if (heroSimBtn) setRollButtonLabel(heroSimBtn, isDemoMode ? t('exitDemo') : t('demoHot'));
+  if (liquidNavCtrl) liquidNavCtrl.sync(false);
   const syncBtn = document.getElementById('dashboard-sync-btn');
   if (syncBtn && !syncBtn.disabled) syncBtn.textContent = t('syncNow');
   if (rawForecastData?.metadata?.generated_at) {
@@ -436,6 +442,8 @@ async function checkOpsHealth() {
 }
 
 async function bootDashboard() {
+  liquidNavCtrl = initLiquidPillNav();
+  initEditorialMotion(document);
   document.getElementById('data-retry-btn')?.addEventListener('click', () => window.location.reload());
 
   // Sync initial UI button active states
@@ -445,7 +453,7 @@ async function bootDashboard() {
   const demoBtn = document.getElementById('demo-toggle-btn');
   if (demoBtn && isDemoMode) {
     demoBtn.classList.add('active');
-    demoBtn.textContent = t('exitDemo');
+    setPillLabel(demoBtn, t('exitDemo'));
   }
 
   try {
@@ -519,24 +527,32 @@ async function bootDashboard() {
     });
   });
 
-  // DEMO HOT listener
-  if (demoBtn) {
-    demoBtn.addEventListener('click', () => {
-      isDemoMode = !isDemoMode;
-      setStoredDemo(isDemoMode);
-      if (isDemoMode) {
-        applySyntheticHotSpell(rawGeojsonData);
+  // DEMO HOT listener (topbar pill + hero CTA)
+  const heroSimBtn = document.getElementById('hero-sim-btn');
+  const toggleSimulation = () => {
+    isDemoMode = !isDemoMode;
+    setStoredDemo(isDemoMode);
+    if (isDemoMode) {
+      applySyntheticHotSpell(rawGeojsonData);
+      if (demoBtn) {
         demoBtn.classList.add('active');
-        demoBtn.textContent = t('exitDemo');
-      } else {
-        restoreRealForecast(rawGeojsonData, rawForecastData);
-        demoBtn.classList.remove('active');
-        demoBtn.textContent = t('demoHot');
+        setPillLabel(demoBtn, t('exitDemo'));
       }
-      renderDashboardPage();
-      recordAuthorizedActivity('DEMO_HOT_TOGGLE', isDemoMode ? 'DEMO_ON' : 'DEMO_OFF', 'Dashboard toggle');
-    });
-  }
+      if (heroSimBtn) setRollButtonLabel(heroSimBtn, t('exitDemo'));
+    } else {
+      restoreRealForecast(rawGeojsonData, rawForecastData);
+      if (demoBtn) {
+        demoBtn.classList.remove('active');
+        setPillLabel(demoBtn, t('demoHot'));
+      }
+      if (heroSimBtn) setRollButtonLabel(heroSimBtn, t('demoHot'));
+    }
+    if (liquidNavCtrl) liquidNavCtrl.sync(false);
+    renderDashboardPage();
+    recordAuthorizedActivity('DEMO_HOT_TOGGLE', isDemoMode ? 'DEMO_ON' : 'DEMO_OFF', 'Dashboard toggle');
+  };
+  if (demoBtn) demoBtn.addEventListener('click', toggleSimulation);
+  if (heroSimBtn) heroSimBtn.addEventListener('click', toggleSimulation);
 
   // Sync Now listener
   const syncBtn = document.getElementById('dashboard-sync-btn');
@@ -568,6 +584,12 @@ async function bootDashboard() {
   // Language switcher
   document.getElementById('lang-toggle-btn')?.addEventListener('click', () => {
     applyLanguage(activeLang === 'en' ? 'ur' : 'en');
+  });
+  document.getElementById('footer-lang-btn')?.addEventListener('click', () => {
+    applyLanguage(activeLang === 'en' ? 'ur' : 'en');
+  });
+  document.getElementById('footer-sim-btn')?.addEventListener('click', () => {
+    document.getElementById('demo-toggle-btn')?.click();
   });
 
   // Mobile Topbar Secondary Controls Menu

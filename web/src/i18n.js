@@ -5,7 +5,7 @@
 
 export const TRANSLATIONS = {
   en: {
-    appTitle: 'Pakistan ThermoRail',
+    appTitle: 'ThermoRail',
     navMapView: 'Map View',
     menuBtn: 'Menu',
     controlsBtn: 'Controls',
@@ -118,6 +118,27 @@ export const TRANSLATIONS = {
     tabActivity: 'Activity Log',
     tabUptime: 'Probes & Backups',
     noPublicSignup: 'Admin-only provisioning. Public self-registration is disabled.',
+    heroHeadline: 'Relative thermal exposure across Pakistan’s mapped railway network',
+    heroLead: 'Pakistan-ThermoRail-Engine compares 7-day Open-Meteo daily-mean forecasts against local 1991–2020 ERA5 climate normals across 787 railway cells and 10,216 track segments, surfacing relative departures and provenance transparently while disclosing experimental rail-steel temperature math and elevation caveats.',
+    heroCtaMap: 'Open Map View',
+    heroCtaDash: 'Jump to Operations Table',
+    flapBaselineLabel: 'Climate baseline',
+    flapCellsLabel: 'Monitored grid coverage',
+    flapSegmentsLabel: 'Mapped track segments',
+    flapHorizonLabel: 'Forecast window',
+    whatWeDoTitle: 'What we do',
+    whatWeDoBody: 'Every railway cell in Pakistan is matched to its nearest ERA5 climate grid point (1991–2020 daily-mean normals, zero national fallback cells). For each 7-day Open-Meteo forecast, we compute local standard-deviation departures (Z-scores) at the grid point’s elevation, apply a May–June high-range seasonal gate so cool-season departures are never overstated as summer anomalies, and pair the forecast with an experimental modeled rail-steel temperature estimate (formula not sourced; colour scale only, not thresholds).',
+    whyWeDoItTitle: 'Why we do it',
+    whyWeDoItBody: 'Extreme heat affects rail corridors unevenly across Sindh, Balochistan, Punjab, and Khyber Pakhtunkhwa, yet public climate tools often obscure baseline periods or present relative statistics as danger alarms. This prototype keeps every figure traceable to its source grid point, period, and elevation, discloses known limitations upfront (uncorrected model bias, elevation differences on roughly 6% of cells, and zero confirmed buckling incidents in our Phase A2 audit), and keeps synthetic heatwave demonstrations clearly labeled as simulations.',
+    techArchTitle: 'Pipeline & Grid Architecture',
+    techArchBody: 'A decoupled Python pipeline maps 787 railway cells across Pakistan to 305 unique elevation-matched ERA5 grid points (selected from 820 ERA5 grid coordinates) using 1991–2020 daily-mean baselines, day-of-year Z-scores, and a May–June daily-mean P95 gate. Each run exports lightweight forecast.json snapshots paired at build time with a trimmed public GeoJSON (10,216 track segments totaling 7,852.7 km).',
+    techProvTitle: 'Data Provenance, Limitations & Simulation Mode',
+    techProvBody: 'Every segment reading reports its source, reference period, and modeled or measured status. All 787 cells use local ERA5 baselines (zero national fallback cells). Forecast temperatures are queried at the snapped grid point’s elevation, so absolute values can differ on roughly 6% of cells where track and grid elevations diverge. Model bias remains uncorrected (bias-correction branch unmerged), T_rail uses an experimental unsourced formula (colour scale only, not thresholds), and toggling Simulate heatwave displays a persistent SIMULATION - not a forecast banner.',
+    techNavTitle: 'Navigation & Views',
+    techNavBody: 'Start here on the Hero overview, open the interactive Map View (index.html) for corridor quick-jumps, 3D zone focus, and per-segment provenance panels, or inspect network-wide KPIs and sortable Top-10 tables on the Operations Dashboard (dashboard.html). Both views share the EN / UR (LTR / RTL) toggle and simulation state, while scheduled GitHub Actions (.github/workflows/refresh-forecast.yml), scripts/refresh_forecast.ps1, and the optional local SQLite backend (backend/server.py) handle forecast refresh and governance locally.',
+    footerScope: 'Railway thermal departure and forecast exploration prototype for Pakistan; relative anomaly tiers and experimental T_rail scale only.',
+    footerHero: 'Hero',
+    footerSimNote: 'SIMULATION - not a forecast when active',
     tiers: {
       strong_anomaly: 'Well above normal',
       elevated_anomaly: 'Above normal',
@@ -134,7 +155,7 @@ export const TRANSLATIONS = {
     },
   },
   ur: {
-    appTitle: 'پاکستان تھرمو ریل',
+    appTitle: 'تھرمو ریل', // Needs native review
     navMapView: 'نقشہ',
     menuBtn: 'مینیو',
     controlsBtn: 'کنٹرولز',
@@ -247,6 +268,27 @@ export const TRANSLATIONS = {
     tabActivity: 'سرگرمی لاگ',
     tabUptime: 'پروبز اور بیک اپ',
     noPublicSignup: 'صرف ایڈمن اکاؤنٹس بنا سکتا ہے۔ عوامی رجسٹریشن بند ہے۔',
+    heroHeadline: 'پاکستان کے نقشہ شدہ ریلوے نیٹ ورک پر نسبتی حرارتی نمائش', // Needs native review
+    heroLead: 'پاکستان تھرمو ریل انجن 787 ریلوے سیلز اور 10,216 ٹریک حصوں پر 7 دن کی Open-Meteo روزانہ اوسط پیش گوئی کا مقامی 1991–2020 ERA5 موسمی معمول سے موازنہ کرتا ہے، اور تجرباتی ریل درجہ حرارت فارمولے اور بلندی کی حدود کو شفافیت کے ساتھ واضح کرتا ہے۔', // Needs native review
+    heroCtaMap: 'نقشہ کھولیں', // Needs native review
+    heroCtaDash: 'آپریشنز ٹیبل پر جائیں', // Needs native review
+    flapBaselineLabel: 'موسمی بیس لائن', // Needs native review
+    flapCellsLabel: 'گرڈ کوریج', // Needs native review
+    flapSegmentsLabel: 'نقشہ شدہ ٹریک حصے', // Needs native review
+    flapHorizonLabel: 'پیش گوئی کی مدت', // Needs native review
+    whatWeDoTitle: 'ہم کیا کرتے ہیں', // Needs native review
+    whatWeDoBody: 'پاکستان کے ہر ریلوے سیل کو قریب ترین ERA5 گرڈ پوائنٹ (1991–2020 روزانہ اوسط معمول، صفر فال بیک سیلز) سے جوڑا گیا ہے۔ ہر 7 دن کی Open-Meteo پیش گوئی کے لیے گرڈ پوائنٹ کی بلندی پر مقامی Z-اسکور نکالا جاتا ہے، مئی تا جون کی موسمی حد لاگو کی جاتی ہے، اور ساتھ تجرباتی ماڈل شدہ ریل درجہ حرارت کا تخمینہ دیا جاتا ہے (فارمولا غیر مستند؛ صرف رنگ پیمانہ، حدیں نہیں)۔', // Needs native review
+    whyWeDoItTitle: 'ہم یہ کیوں کرتے ہیں', // Needs native review
+    whyWeDoItBody: 'شدید گرمی سندھ، بلوچستان، پنجاب اور خیبر پختونخوا کے ریل کوریڈورز کو یکساں متاثر نہیں کرتی، جبکہ عمومی ٹولز نسبتی اعداد کو خطرے کے الارم کے طور پر دکھاتے ہیں۔ یہ پروٹوٹائپ ہر قدر کا ماخذ، مدت اور بلندی واضح رکھتا ہے، معلوم حدود (غیر اصلاح شدہ ماڈل جھکاؤ، تقریباً 6% سیلز پر بلندی کا فرق، اور فیز A2 آڈٹ میں صفر مصدقہ ریل بکلنگ واقعات) سامنے رکھتا ہے، اور مصنوعی گرمی کے مظاہرے کو واضح طور پر سمولیشن کے طور پر دکھاتا ہے۔', // Needs native review
+    techArchTitle: 'پائپ لائن اور گرڈ ڈھانچہ', // Needs native review
+    techArchBody: 'پائتھن پائپ لائن پاکستان کے 787 ریلوے سیلز کو 305 منفرد ERA5 گرڈ پوائنٹس (820 کوآرڈینیٹس میں سے) سے 1991–2020 کے روزانہ اوسط معمول، Z-اسکور اور مئی تا جون P95 حد کے ساتھ جوڑتی ہے، اور forecast.json کے ساتھ 10,216 ٹریک حصوں (7,852.7 کلومیٹر) پر مشتمل GeoJSON فراہم کرتی ہے۔', // Needs native review
+    techProvTitle: 'ڈیٹا ماخذ، حدود اور سمولیشن موڈ', // Needs native review
+    techProvBody: 'ہر ٹریک حصے کے ساتھ ماخذ، مدت اور ماڈل شدہ یا پیمائش شدہ حیثیت درج ہے۔ تمام 787 سیلز مقامی ERA5 بیس لائن استعمال کرتے ہیں (صفر فال بیک)۔ تقریباً 6% سیلز پر بلندی کا فرق ممکن ہے، ماڈل جھکاؤ غیر اصلاح شدہ ہے، T_rail تجرباتی غیر مستند فارمولا ہے، اور سمولیشن فعال ہونے پر واضح بینر دکھایا جاتا ہے۔', // Needs native review
+    techNavTitle: 'نیویگیشن اور مناظر', // Needs native review
+    techNavBody: 'ہیرو صفحے سے آغاز کریں، انٹرایکٹو نقشہ (index.html) کھولیں یا آپریشنز ڈیش بورڈ (dashboard.html) پر نیٹ ورک خلاصہ اور ٹاپ 10 فہرست دیکھیں۔ دونوں صفحات پر اردو/انگریزی اور سمولیشن حالت مشترک ہے، جبکہ GitHub Actions، مقامی PowerShell اسکرپٹ اور SQLite بیک اینڈ ڈیٹا ریفریش اور گورننس سنبھالتے ہیں۔', // Needs native review
+    footerScope: 'پاکستان کے لیے ریلوے حرارتی فرق اور پیش گوئی کا تحقیقی پروٹوٹائپ؛ صرف نسبتی درجے اور تجرباتی T_rail پیمانہ۔', // Needs native review
+    footerHero: 'ہیرو', // Needs native review
+    footerSimNote: 'فعال ہونے پر سمولیشن — پیش گوئی نہیں', // Needs native review
     tiers: {
       strong_anomaly: 'معمول سے کافی زیادہ',
       elevated_anomaly: 'معمول سے زیادہ',
