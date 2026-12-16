@@ -31,6 +31,8 @@ import json
 import os
 import secrets
 import sqlite3
+import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -868,6 +870,61 @@ def make_handler(db_path=DEFAULT_DB_PATH):
                             ip,
                         )
                     self._send_json(200, {"ok": True, "filename": row["filename"], "reconciled_users": restored_users})
+                    return
+
+                if path == "/api/forecast/refresh":
+                    if ip not in ("127.0.0.1", "::1", "localhost"):
+                        self._send_json(403, {"error": "Forecast refresh endpoint is restricted to local loopback"})
+                        return
+                    script_path = ROOT_DIR / "scripts" / "fetch_hybrid_forecast.py"
+                    if not script_path.exists():
+                        self._send_json(500, {"error": "scripts/fetch_hybrid_forecast.py not found"})
+                        return
+                    proc = subprocess.run(
+                        [sys.executable, "-u", str(script_path)],
+                        cwd=str(ROOT_DIR),
+                        capture_output=True,
+                        text=True,
+                        timeout=180,
+                    )
+                    if proc.returncode != 0:
+                        self._send_json(
+                            502,
+                            {
+                                "ok": False,
+                                "error": "Forecast pipeline returned non-zero status; existing cache preserved.",
+                                "returncode": proc.returncode,
+                                "stderr_tail": (proc.stderr or "")[-400:],
+                            },
+                        )
+                        return
+                    fc_path = ROOT_DIR / "forecast.json"
+                    meta = {}
+                    cell_count = 0
+                    if fc_path.exists():
+                        fc_data = json.loads(fc_path.read_text(encoding="utf-8"))
+                        meta = fc_data.get("metadata", {})
+                        cell_count = len(fc_data.get("cells", {}))
+                    user = self._get_auth_user(conn)
+                    if user:
+                        with conn:
+                            log_activity(
+                                conn,
+                                user["username"],
+                                user["role"],
+                                "FORECAST_PIPELINE_REFRESH",
+                                "forecast.json",
+                                f"generated_at={meta.get('generated_at', '')}, cells={cell_count}",
+                                ip,
+                            )
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "generated_at": meta.get("generated_at"),
+                            "cell_count": cell_count,
+                        },
+                    )
                     return
 
                 self._send_json(404, {"error": f"Unknown endpoint: {path}"})
